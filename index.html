@@ -5109,10 +5109,10 @@
       const pageHeight = 0.52;
       albumPageWidth = pageWidth;
       albumPageHeight = pageHeight;
-      // Nếu albumPageCount lẻ, chèn 1 trang giấy kem trơn ở mặt phải của spread ảnh cuối.
-      // Luôn thêm 1 trang giấy kem trơn ở mặt trái của Trang kết để Trang kết nằm trọn trên mặt phải (đọc xuôi, không lật gương).
+      // Nếu albumPageCount lẻ (nửa phải trang ảnh cuối còn trống), gộp trực tiếp Trang kết vào nửa phải đó.
+      // Nếu albumPageCount chẵn (trang ảnh cuối kín cặp), tách riêng Trang kết kèm 1 mặt trái giấy kem ấm đồng bộ.
       const hasOddTrailingPhoto = albumPageCount % 2 === 1;
-      const totalFaces = 1 + albumPageCount + (hasOddTrailingPhoto ? 1 : 0) + 1 + 1;
+      const totalFaces = 1 + albumPageCount + (hasOddTrailingPhoto ? 0 : 1) + 1;
       const sheetCount = Math.ceil(totalFaces / 2);
       const leatherCanvas = document.createElement('canvas');
       leatherCanvas.width = 512;
@@ -5275,23 +5275,9 @@
         toneMapped: true
       });
 
-      // Tạo mặt giấy kem ấm trang trí nhẹ (đồng bộ tông giấy với Lời mở đầu / Trang kết, không lóa Bloom)
+      // Tạo mặt giấy kem ấm trơn (đồng bộ tông giấy với Lời mở đầu / Trang kết, không dấu chấm giữa, không lóa Bloom)
       const createCreamBlankMaterial = (seed, isBack) => {
         const blank = createAlbumPaperCanvas(768, 1024, seed);
-        blank.ctx.strokeStyle = 'rgba(173, 131, 69, 0.36)';
-        blank.ctx.lineWidth = 2;
-        blank.ctx.beginPath();
-        blank.ctx.moveTo(384, 492);
-        blank.ctx.lineTo(404, 512);
-        blank.ctx.lineTo(384, 532);
-        blank.ctx.lineTo(364, 512);
-        blank.ctx.closePath();
-        blank.ctx.stroke();
-        blank.ctx.fillStyle = 'rgba(154, 116, 65, 0.45)';
-        blank.ctx.font = '500 22px Georgia, serif';
-        blank.ctx.textAlign = 'center';
-        blank.ctx.textBaseline = 'middle';
-        blank.ctx.fillText('✦', 384, 512);
         const tex = configureAlbumPageTexture(
           isBack ? orientAlbumBackTexture(createAlbumTexture(blank.canvas)) : createAlbumTexture(blank.canvas)
         );
@@ -5412,12 +5398,11 @@
         introMaterial,
         ...Array.from({ length: albumPageCount }, (_, index) => albumPageMaterial(placeholderTexture, index % 2 === 0))
       ];
-      if (hasOddTrailingPhoto) {
-        // Bù 1 mặt phải giấy kem ấm khi tổng số trang ảnh lẻ để Trang kết không dính vào spread ảnh cuối
-        albumFaceMaterials.push(createCreamBlankMaterial(2091, false));
+      if (!hasOddTrailingPhoto) {
+        // Trang ảnh cuối kín cặp -> thêm mặt trái giấy kem ấm trơn để Trang kết nằm ở spread riêng kế tiếp
+        albumFaceMaterials.push(createCreamBlankMaterial(2097, true));
       }
-      // Mặt trái của Trang kết (chỉ số lẻ = back) + mặt phải của Trang kết (chỉ số chẵn = front)
-      albumFaceMaterials.push(createCreamBlankMaterial(2097, true));
+      // Trang kết luôn rơi vào chỉ số chẵn (front = nửa phải), dù gộp cùng trang ảnh lẻ cuối hay tách spread riêng
       albumFaceMaterials.push(outroMaterial);
 
       const sheetsBaseRightY = boardHalfY * 2 + paperThickness + 0.0008;
@@ -5801,7 +5786,9 @@
       } else if (albumState === 1) {
         status.textContent = 'Lời mở đầu';
       } else if (albumState === outroState) {
-        status.textContent = 'Trang kết';
+        status.textContent = albumPageCount % 2 === 1
+          ? `Trang ${albumPageCount} · Kết`
+          : 'Trang kết';
       } else if (albumState === backCoverState) {
         status.textContent = 'Bìa sau';
       } else {
