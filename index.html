@@ -3867,13 +3867,13 @@
         return new THREE.Vector3(Math.cos(angleY) * reach, y + rise, Math.sin(angleY) * reach);
       };
 
-      // Tầng móc dưới (4 tay: 2 áo khoác mở rộng hai bên + 2 khăn choàng ở giữa mặt trước, không chồng lấn)
-      const hookHusbandCoat = addRackHook(1.94, Math.PI - 0.96, 0.30, 0.07);
-      const hookWifeCoat = addRackHook(1.94, Math.PI + 0.96, 0.30, 0.07);
-      const hookHusbandScarf = addRackHook(1.98, Math.PI - 0.30, 0.26, 0.06);
-      const hookWifeScarf = addRackHook(1.98, Math.PI + 0.30, 0.25, 0.06);
-      const hookHusbandBeanie = addRackHook(2.29, Math.PI - 0.62, 0.22, 0.06);
-      const hookWifeBeanie = addRackHook(2.29, Math.PI + 0.62, 0.22, 0.06);
+      // Tầng móc dưới (4 tay: 2 áo khoác mở rộng hai bên + 2 khăn choàng tách rõ ra trước từng áo)
+      const hookLeftCoat = addRackHook(1.94, Math.PI + 0.96, 0.30, 0.07);
+      const hookRightCoat = addRackHook(1.94, Math.PI - 0.96, 0.30, 0.07);
+      const hookLeftScarf = addRackHook(1.96, Math.PI + 0.44, 0.29, 0.06);
+      const hookRightScarf = addRackHook(1.96, Math.PI - 0.44, 0.29, 0.06);
+      const hookLeftBeanie = addRackHook(2.29, Math.PI + 0.62, 0.22, 0.06);
+      const hookRightBeanie = addRackHook(2.29, Math.PI - 0.62, 0.22, 0.06);
 
       // 2) Bộ đôi áo khoác đỏ đô (chồng lớn/dài hơn ~18%, vợ nhỏ/gọn hơn)
       const createCoatMesh = (scaleW, scaleH, colorHex, collarHex) => {
@@ -3927,97 +3927,109 @@
         g.add(collar);
         return g;
       };
-      const husbandCoat = createCoatMesh(1.06, 1.15, '#76232a', '#4f181d');
-      husbandCoat.position.copy(hookHusbandCoat).add(new THREE.Vector3(0, -0.02, -0.04));
-      husbandCoat.rotation.y = -Math.PI / 2 + 0.12;
-      coatRack.add(husbandCoat);
+      const leftCoat = createCoatMesh(1.00, 1.04, '#7a252d', '#52191f');
+      leftCoat.position.copy(hookLeftCoat).add(new THREE.Vector3(0, -0.02, -0.03));
+      leftCoat.rotation.y = -Math.PI / 2 - 0.10;
+      coatRack.add(leftCoat);
 
-      const wifeCoat = createCoatMesh(0.88, 0.94, '#842b34', '#581c22');
-      wifeCoat.position.copy(hookWifeCoat).add(new THREE.Vector3(0, -0.02, 0.04));
-      wifeCoat.rotation.y = -Math.PI / 2 - 0.12;
-      coatRack.add(wifeCoat);
+      const rightCoat = createCoatMesh(1.00, 1.04, '#7a252d', '#52191f');
+      rightCoat.position.copy(hookRightCoat).add(new THREE.Vector3(0, -0.02, 0.03));
+      rightCoat.rotation.y = -Math.PI / 2 + 0.10;
+      coatRack.add(rightCoat);
 
-      // 3) Hai khăn choàng be/kem có kẻ dệt & tua rua (CanvasTexture thủ tục)
-      const scarfCanvas = document.createElement('canvas');
-      scarfCanvas.width = 256;
-      scarfCanvas.height = 256;
-      const scarfCtx = scarfCanvas.getContext('2d');
-      scarfCtx.fillStyle = '#cab291';
-      scarfCtx.fillRect(0, 0, 256, 256);
-      scarfCtx.strokeStyle = 'rgba(110, 62, 38, 0.34)';
-      scarfCtx.lineWidth = 8;
-      for (let y = 16; y < 256; y += 32) {
-        scarfCtx.beginPath();
-        scarfCtx.moveTo(0, y);
-        scarfCtx.lineTo(256, y);
-        scarfCtx.stroke();
-      }
-      scarfCtx.strokeStyle = 'rgba(238, 224, 198, 0.42)';
-      scarfCtx.lineWidth = 5;
-      for (let x = 14; x < 256; x += 28) {
-        scarfCtx.beginPath();
-        scarfCtx.moveTo(x, 0);
-        scarfCtx.lineTo(x, 256);
-        scarfCtx.stroke();
-      }
-      const scarfTexture = new THREE.CanvasTexture(scarfCanvas);
-      scarfTexture.colorSpace = THREE.SRGBColorSpace;
-      scarfTexture.wrapS = THREE.RepeatWrapping;
-      scarfTexture.wrapT = THREE.RepeatWrapping;
-      scarfTexture.repeat.set(1.5, 2.5);
-      const scarfMat = new THREE.MeshStandardMaterial({
-        map: scarfTexture,
+      // 3) Hai khăn choàng kích thước 1:1 đảo màu (trái: be/kem; phải: đỏ đô sáng sọc kem mảnh để nổi rõ khỏi áo)
+      const createScarfTexture = (bgHex, stripeA, stripeB, thickA, thickB) => {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bgHex;
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = stripeA;
+        ctx.lineWidth = thickA;
+        for (let y = 16; y < 256; y += 32) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(256, y);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = stripeB;
+        ctx.lineWidth = thickB;
+        for (let x = 14; x < 256; x += 28) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 256);
+          ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1.5, 2.5);
+        return tex;
+      };
+      const creamScarfMat = new THREE.MeshStandardMaterial({
+        map: createScarfTexture('#cab291', 'rgba(110, 62, 38, 0.34)', 'rgba(238, 224, 198, 0.44)', 8, 5),
         color: '#d4be9e',
         emissive: '#473422',
         emissiveIntensity: 0.24,
         roughness: 0.86
       });
-      const fringeMat = new THREE.MeshStandardMaterial({
-        color: '#d9c6a7',
-        roughness: 0.90
+      const burgundyScarfMat = new THREE.MeshStandardMaterial({
+        map: createScarfTexture('#98343d', 'rgba(236, 218, 190, 0.68)', 'rgba(220, 194, 156, 0.42)', 7, 4),
+        color: '#b84c55',
+        emissive: '#4a1b1f',
+        emissiveIntensity: 0.26,
+        roughness: 0.84
       });
-      const createDrapedScarf = (anchor, dirZ, length, radius) => {
+      const fringeMat = new THREE.MeshStandardMaterial({
+        color: '#dfd0b4',
+        emissive: '#382c1e',
+        emissiveIntensity: 0.18,
+        roughness: 0.88
+      });
+      const createDrapedScarf = (anchor, mat, sideSign, length, radius) => {
         const g = new THREE.Group();
         const pts = [
-          new THREE.Vector3(anchor.x, anchor.y + 0.01, anchor.z - dirZ * 0.02),
-          new THREE.Vector3(anchor.x - 0.05, anchor.y - length * 0.14, anchor.z + dirZ * 0.04),
-          new THREE.Vector3(anchor.x - 0.08, anchor.y - length * 0.56, anchor.z + dirZ * 0.06),
-          new THREE.Vector3(anchor.x - 0.06, anchor.y - length, anchor.z + dirZ * 0.08)
+          new THREE.Vector3(anchor.x, anchor.y + 0.01, anchor.z),
+          new THREE.Vector3(anchor.x - 0.075, anchor.y - length * 0.14, anchor.z + sideSign * 0.04),
+          new THREE.Vector3(anchor.x - 0.105, anchor.y - length * 0.56, anchor.z + sideSign * 0.06),
+          new THREE.Vector3(anchor.x - 0.095, anchor.y - length, anchor.z + sideSign * 0.075)
         ];
         const backPts = [
-          new THREE.Vector3(anchor.x, anchor.y + 0.01, anchor.z - dirZ * 0.02),
-          new THREE.Vector3(anchor.x + 0.03, anchor.y - length * 0.18, anchor.z + dirZ * 0.02),
-          new THREE.Vector3(anchor.x + 0.04, anchor.y - length * 0.72, anchor.z + dirZ * 0.03)
+          new THREE.Vector3(anchor.x, anchor.y + 0.01, anchor.z),
+          new THREE.Vector3(anchor.x + 0.02, anchor.y - length * 0.20, anchor.z + sideSign * 0.02),
+          new THREE.Vector3(anchor.x + 0.03, anchor.y - length * 0.72, anchor.z + sideSign * 0.03)
         ];
-        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, radius, 8, false), scarfMat));
-        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(backPts), 16, radius * 0.88, 8, false), scarfMat));
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, radius, 8, false), mat));
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(backPts), 16, radius * 0.86, 8, false), mat));
         const end = pts[pts.length - 1];
         for (let i = -1; i <= 1; i++) {
-          const fringe = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.007, 0.075, 5), fringeMat);
-          fringe.position.set(end.x + i * 0.022, end.y - 0.035, end.z);
+          const fringe = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.007, 0.072, 5), fringeMat);
+          fringe.position.set(end.x + i * 0.022, end.y - 0.034, end.z);
           g.add(fringe);
         }
         return g;
       };
-      coatRack.add(createDrapedScarf(hookHusbandScarf, -1, 0.84, 0.050));
-      coatRack.add(createDrapedScarf(hookWifeScarf, 1, 0.68, 0.041));
+      coatRack.add(createDrapedScarf(hookLeftScarf, creamScarfMat, -1, 0.78, 0.046));
+      coatRack.add(createDrapedScarf(hookRightScarf, burgundyScarfMat, 1, 0.78, 0.046));
 
-      // 4) Hai mũ len đôi vành gấp có quả bông nhỏ (trên 2 tay móc cao nhất)
+      // 4) Hai mũ len đôi kích thước 1:1 đảo màu (trái: đỏ đô + vành/pom kem; phải: kem + vành/pom đỏ đô)
       const createBeanie = (scale, crownHex, brimHex) => {
         const g = new THREE.Group();
         const crownMat = new THREE.MeshStandardMaterial({
           map: furnitureTextures.textileTexture,
           color: crownHex,
-          emissive: '#281512',
-          emissiveIntensity: 0.14,
-          roughness: 0.88
+          emissive: crownHex === '#7a252d' ? '#361316' : '#3a2d20',
+          emissiveIntensity: 0.22,
+          roughness: 0.86
         });
         const brimMat = new THREE.MeshStandardMaterial({
           map: furnitureTextures.textileTexture,
           color: brimHex,
-          emissive: '#2e2218',
-          emissiveIntensity: 0.14,
-          roughness: 0.90
+          emissive: brimHex === '#7a252d' ? '#361316' : '#3a2d20',
+          emissiveIntensity: 0.22,
+          roughness: 0.88
         });
         const crown = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), crownMat);
         crown.scale.set(1, 1.18, 0.92);
@@ -4032,17 +4044,17 @@
         g.scale.setScalar(scale);
         return g;
       };
-      const husbandBeanie = createBeanie(1.06, '#6e2127', '#cbb596');
-      husbandBeanie.position.copy(hookHusbandBeanie).add(new THREE.Vector3(-0.02, -0.02, 0));
-      husbandBeanie.rotation.z = 0.24;
-      husbandBeanie.rotation.x = -0.18;
-      coatRack.add(husbandBeanie);
+      const leftBeanie = createBeanie(0.96, '#7a252d', '#d4be9e');
+      leftBeanie.position.copy(hookLeftBeanie).add(new THREE.Vector3(-0.02, -0.02, 0));
+      leftBeanie.rotation.z = 0.20;
+      leftBeanie.rotation.x = 0.16;
+      coatRack.add(leftBeanie);
 
-      const wifeBeanie = createBeanie(0.86, '#cbb596', '#7a2830');
-      wifeBeanie.position.copy(hookWifeBeanie).add(new THREE.Vector3(-0.02, -0.02, 0));
-      wifeBeanie.rotation.z = 0.22;
-      wifeBeanie.rotation.x = 0.16;
-      coatRack.add(wifeBeanie);
+      const rightBeanie = createBeanie(0.96, '#d4be9e', '#7a252d');
+      rightBeanie.position.copy(hookRightBeanie).add(new THREE.Vector3(-0.02, -0.02, 0));
+      rightBeanie.rotation.z = 0.20;
+      rightBeanie.rotation.x = -0.16;
+      coatRack.add(rightBeanie);
 
       addContactShadow(cabinRoom, coatRackX, coatRackZ, 1.05, 1.05);
 
@@ -4077,9 +4089,9 @@
         roughness: 0.88,
         metalness: 0
       });
-      const doormatX = SIDE_DOOR.wallX - 0.94;
-      const doormatZ = 6.00;
-      const doormatMesh = new THREE.Mesh(createBeveledBox(0.96, 0.022, 1.38, 0.012), doormatMat);
+      const doormatX = SIDE_DOOR.wallX - 1.00;
+      const doormatZ = 6.02;
+      const doormatMesh = new THREE.Mesh(createBeveledBox(1.06, 0.022, 1.44, 0.012), doormatMat);
       doormatMesh.position.set(doormatX, floorY + 0.015, doormatZ);
       entryGroup.add(doormatMesh);
       entryGroup.updateMatrixWorld(true);
@@ -4136,9 +4148,9 @@
           boot.position.y += (doormatTopY - bootBox.min.y) + 0.001;
         }
       };
-      placeBootPair(doormatZ - 0.28, 1.04, 0.11); // Đôi chồng (lớn hơn, bên trái)
-      placeBootPair(doormatZ + 0.29, 0.85, 0.14); // Đôi vợ (nhỏ hơn ~18%, bên phải)
-      addContactShadow(cabinRoom, doormatX, doormatZ, 1.18, 1.48);
+      placeBootPair(doormatZ - 0.29, 0.94, 0.085); // Đôi trái (1:1)
+      placeBootPair(doormatZ + 0.29, 0.94, 0.085); // Đôi phải (1:1)
+      addContactShadow(cabinRoom, doormatX, doormatZ, 1.28, 1.56);
 
       const warmDoorGlow = new THREE.Sprite(new THREE.SpriteMaterial({
         map: furnitureTextures.warmGlow,
