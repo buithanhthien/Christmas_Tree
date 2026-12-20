@@ -3034,93 +3034,318 @@
       cabinRoom.add(bookcase);
       addContactShadow(cabinRoom, 9.18, 0.45, 1.55, 3.9);
       addWarmWallGlow(cabinRoom, [9.66, 2.25, 0.45], [4.1, 4.8], -Math.PI / 2);
-      makeBox(bookcase, [0.08, 3.55, 3.28], walnut, [0.31, 1.84, 0]);
-      for (const y of [0.25, 1.10, 1.95, 2.80, 3.53]) {
-        makeBox(bookcase, [0.74, 0.10, 3.48], walnutLight, [0, y, 0]);
+      const bookcaseBack = makeBox(bookcase, [0.08, 3.55, 3.28], walnut, [0.31, 1.84, 0]);
+      const shelfPlanks = [0.25, 1.10, 1.95, 2.80, 3.53].map((y) => (
+        makeBox(bookcase, [0.74, 0.10, 3.48], walnutLight, [0, y, 0])
+      ));
+      const leftPanel = makeBox(bookcase, [0.74, 3.65, 0.14], walnutLight, [0, 1.84, -1.67]);
+      const rightPanel = makeBox(bookcase, [0.74, 3.65, 0.14], walnutLight, [0, 1.84, 1.67]);
+
+      // Đo kích thước lọt lòng thực tế của từng ngăn kệ từ boundingBox của ván
+      [bookcaseBack, leftPanel, rightPanel, ...shelfPlanks].forEach((m) => m.geometry.computeBoundingBox());
+      const shelfInnerMinZ = leftPanel.position.z + leftPanel.geometry.boundingBox.max.z + 0.025;
+      const shelfInnerMaxZ = rightPanel.position.z + rightPanel.geometry.boundingBox.min.z - 0.025;
+      const shelfBackX = bookcaseBack.position.x + bookcaseBack.geometry.boundingBox.min.x;
+      const shelfFrontX = shelfPlanks[0].position.x + shelfPlanks[0].geometry.boundingBox.min.x;
+      const shelfFloorY = [];
+      const shelfCeilingY = [];
+      for (let i = 0; i < 4; i++) {
+        shelfFloorY.push(shelfPlanks[i].position.y + shelfPlanks[i].geometry.boundingBox.max.y);
+        shelfCeilingY.push(shelfPlanks[i + 1].position.y + shelfPlanks[i + 1].geometry.boundingBox.min.y);
       }
-      makeBox(bookcase, [0.74, 3.65, 0.14], walnutLight, [0, 1.84, -1.67]);
-      makeBox(bookcase, [0.74, 3.65, 0.14], walnutLight, [0, 1.84, 1.67]);
-      addMesh(bookcase, new THREE.CylinderGeometry(0.16, 0.21, 0.28, 14), plantPotMat, -0.08, 3.70, -1.12);
-      addMesh(bookcase, new THREE.CylinderGeometry(0.19, 0.19, 0.035, 14), walnutLight, -0.08, 3.86, -1.12);
-      const shelfPlant = new THREE.InstancedMesh(plantLeafGeometry, greenFabric, 8);
-      for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2;
-        const shelfLeaf = new THREE.Object3D();
-        shelfLeaf.position.set(
-          -0.08 + Math.cos(angle) * 0.18,
-          4.05 + (i % 3) * 0.05,
-          -1.12 + Math.sin(angle) * 0.18
-        );
-        shelfLeaf.rotation.z = angle + Math.PI / 2;
-        shelfLeaf.scale.set(0.07, 0.25, 0.07);
-        shelfLeaf.updateMatrix();
-        shelfPlant.setMatrixAt(i, shelfLeaf.matrix);
-      }
-      bookcase.add(shelfPlant);
-      const bookColors = ['#71302c', '#21422e', '#86613f', '#c4a87c', '#4b3430'];
-      const bookMaterials = bookColors.map((color) => new THREE.MeshStandardMaterial({
-        map: furnitureTextures.bookSpine,
-        color,
-        emissive: '#704529',
-        emissiveIntensity: 0.20,
-        roughness: 0.88,
-        metalness: 0
-      }));
-      const bookGeometry = createBeveledBox(0.28, 1, 0.20, 0.028);
-      const bookData = [];
-      for (let shelf = 0; shelf < 4; shelf++) {
-        let z = -1.42;
-        while (z < 1.42) {
-          const bookIndex = bookData.length;
-          const height = 0.43 + ((bookIndex * 7) % 9) * 0.055;
-          const width = 0.16 + ((bookIndex * 5) % 5) * 0.018;
-          const colorIndex = bookIndex % bookMaterials.length;
-          const tilt = bookIndex % 13 === 4 ? (bookIndex % 2 ? 0.10 : -0.10) : 0;
-          bookData.push({ shelf, z, height, width, colorIndex, tilt });
-          z += width + 0.045;
+      const topShelfY = shelfPlanks[4].position.y + shelfPlanks[4].geometry.boundingBox.max.y;
+
+      // Vật liệu gáy sách cổ điển (7 tông lì trầm) + mép giấy kem ấm (#cbbda0)
+      const bookPalette = [
+        '#5e2426', // Đỏ rượu trầm
+        '#263d2d', // Xanh rêu
+        '#233047', // Xanh navy sẫm
+        '#8a6338', // Vàng nâu da
+        '#3f2b22', // Nâu gụ sẫm
+        '#2e4648', // Xanh xám cổ
+        '#b5a489'  // Kem cũ
+      ];
+      const createBookSpineTexture = (hex, seed) => {
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        const rng = createSeededRandom(seed);
+        ctx.fillStyle = hex;
+        ctx.fillRect(0, 0, 64, 256);
+        for (let i = 0; i < 240; i++) {
+          ctx.fillStyle = rng() > 0.5 ? 'rgba(255,245,225,0.045)' : 'rgba(15,10,8,0.08)';
+          ctx.fillRect(rng() * 64, rng() * 256, 2 + rng() * 4, 1 + rng() * 2);
         }
+        // 2 đường gân vàng đồng xỉn ở đầu/cuối gáy và 1 nhãn nhỏ
+        ctx.fillStyle = 'rgba(184, 147, 82, 0.72)';
+        ctx.fillRect(4, 34, 56, 6);
+        ctx.fillRect(4, 48, 56, 3);
+        ctx.fillRect(4, 206, 56, 3);
+        ctx.fillRect(4, 217, 56, 6);
+        ctx.fillStyle = 'rgba(184, 147, 82, 0.42)';
+        ctx.fillRect(10, 96, 44, 34);
+        ctx.fillStyle = 'rgba(24, 16, 12, 0.25)';
+        ctx.fillRect(14, 102, 36, 22);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      };
+      const bookPageCanvas = document.createElement('canvas');
+      bookPageCanvas.width = 64;
+      bookPageCanvas.height = 64;
+      const bpCtx = bookPageCanvas.getContext('2d');
+      bpCtx.fillStyle = '#cbbda0';
+      bpCtx.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 64; i += 3) {
+        bpCtx.fillStyle = i % 6 === 0 ? 'rgba(90, 70, 48, 0.18)' : 'rgba(255, 248, 232, 0.12)';
+        bpCtx.fillRect(0, i, 64, 1);
       }
-      for (let colorIndex = 0; colorIndex < bookMaterials.length; colorIndex++) {
-        const entries = bookData.filter((book) => book.colorIndex === colorIndex);
-        const books = new THREE.InstancedMesh(bookGeometry, bookMaterials[colorIndex], entries.length);
-        const bookDummy = new THREE.Object3D();
-        entries.forEach((book, index) => {
-          bookDummy.position.set(
-            -0.20,
-            0.30 + book.shelf * 0.85 + book.height * 0.5,
-            book.z
-          );
-          bookDummy.rotation.set(0, 0, book.tilt);
-          bookDummy.scale.set(1, book.height, book.width / 0.20);
-          bookDummy.updateMatrix();
-          books.setMatrixAt(index, bookDummy.matrix);
+      const bookPageTex = new THREE.CanvasTexture(bookPageCanvas);
+      bookPageTex.colorSpace = THREE.SRGBColorSpace;
+      const bookPageMat = new THREE.MeshStandardMaterial({
+        map: bookPageTex,
+        color: '#cbbda0',
+        emissive: '#3b2c1d',
+        emissiveIntensity: 0.10,
+        roughness: 0.90,
+        metalness: 0
+      });
+      const bookMaterialSets = bookPalette.map((hex, i) => {
+        const spineMat = new THREE.MeshStandardMaterial({
+          map: createBookSpineTexture(hex, 8100 + i * 37),
+          emissive: '#22150d',
+          emissiveIntensity: 0.14,
+          roughness: 0.80,
+          metalness: 0.04
         });
-        bookcase.add(books);
+        const coverMat = new THREE.MeshStandardMaterial({
+          color: hex,
+          emissive: '#1e120b',
+          emissiveIntensity: 0.12,
+          roughness: 0.84,
+          metalness: 0
+        });
+        // BoxGeometry: [0:+X back, 1:-X spine facing room, 2:+Y top pages, 3:-Y bottom pages, 4:+Z cover, 5:-Z cover]
+        return [coverMat, spineMat, bookPageMat, bookPageMat, coverMat, coverMat];
+      });
+
+      // Bố cục sách riêng biệt cho từng tầng (đứng lệch nhẹ, nghiêng tựa không xuyên, chồng nằm ngang)
+      const bookRng = createSeededRandom(20260417);
+      const CLEARANCE = 0.035;
+      const bookEntries = []; // { colorIndex, x, y, z, rx, ry, rz, sx, sy, sz }
+      const pushBook = (colorIndex, x, y, z, rx, ry, rz, depthX, heightY, thickZ) => {
+        bookEntries.push({ colorIndex, x, y, z, rx, ry, rz, sx: depthX, sy: heightY, sz: thickZ });
+      };
+      const addUprightRun = (shelf, startZ, maxZ, count, leanDir = 0) => {
+        const availH = shelfCeilingY[shelf] - shelfFloorY[shelf] - CLEARANCE;
+        let z = startZ;
+        let prevColor = -1;
+        for (let i = 0; i < count; i++) {
+          const isLeaning = leanDir !== 0 && i === count - 1;
+          const thick = 0.055 + bookRng() * 0.068;
+          const depth = 0.28 + bookRng() * 0.085;
+          let height = availH * (0.60 + bookRng() * 0.28);
+          const angle = isLeaning
+            ? leanDir * THREE.MathUtils.degToRad(11 + bookRng() * 6)
+            : THREE.MathUtils.degToRad((bookRng() - 0.5) * 4.2);
+          const absA = Math.abs(angle);
+          const spanH = height * Math.cos(absA) + thick * Math.sin(absA);
+          if (spanH > availH) {
+            height = Math.max(0.24, (availH - thick * Math.sin(absA)) / Math.cos(absA));
+          }
+          const halfH = (height * 0.5) * Math.cos(absA) + (thick * 0.5) * Math.sin(absA);
+          const halfW = (thick * 0.5) * Math.cos(absA) + (height * 0.5) * Math.sin(absA);
+          const centerZ = z + halfW;
+          if (centerZ + halfW > maxZ) break;
+          let colorIndex = Math.floor(bookRng() * bookPalette.length);
+          if (colorIndex === prevColor) colorIndex = (colorIndex + 1 + Math.floor(bookRng() * 3)) % bookPalette.length;
+          prevColor = colorIndex;
+          const depthJitter = (bookRng() - 0.5) * 0.05;
+          const frontX = shelfFrontX + 0.09 + depthJitter;
+          pushBook(colorIndex, frontX + depth * 0.5, shelfFloorY[shelf] + halfH + 0.001, centerZ, angle, 0, 0, depth, height, thick);
+          z = centerZ + halfW + 0.012 + (bookRng() * 0.014);
+        }
+        return z;
+      };
+      const addHorizontalStack = (baseY, centerZ, frontXBase, count, maxThickness = 0.085, seedColors = null) => {
+        let curY = baseY;
+        let lastColor = -1;
+        for (let i = 0; i < count; i++) {
+          const shrink = i * 0.025;
+          const thick = 0.058 + bookRng() * (maxThickness - 0.058);
+          const height = 0.44 - shrink + (bookRng() - 0.5) * 0.03; // chiều ngang theo Z khi xoay nằm
+          const depth = 0.34 - shrink * 0.6;
+          const yaw = THREE.MathUtils.degToRad((bookRng() - 0.5) * 14);
+          let colorIndex = seedColors ? seedColors[i % seedColors.length] : Math.floor(bookRng() * bookPalette.length);
+          if (!seedColors && colorIndex === lastColor) colorIndex = (colorIndex + 2) % bookPalette.length;
+          lastColor = colorIndex;
+          const centerX = frontXBase + depth * 0.5 + (bookRng() - 0.5) * 0.02;
+          pushBook(colorIndex, centerX, curY + thick * 0.5 + 0.001, centerZ + (bookRng() - 0.5) * 0.025, Math.PI / 2, yaw, 0, depth, height, thick);
+          curY += thick + 0.001;
+        }
+        return curY;
+      };
+
+      // Tầng 0 (dưới cùng): cụm trái đứng + 1 cuốn ngả -> chồng ngang 3 cuốn -> cụm phải đứng
+      addUprightRun(0, shelfInnerMinZ + 0.02, -0.46, 9, 1);
+      addHorizontalStack(shelfFloorY[0], 0.12, shelfFrontX + 0.09, 3, 0.082);
+      addUprightRun(0, 0.62, shelfInnerMaxZ - 0.02, 8, -1);
+
+      // Tầng 1: chồng ngang 2 cuốn bên trái -> cụm đứng giữa -> cụm đứng phải
+      addHorizontalStack(shelfFloorY[1], -1.16, shelfFrontX + 0.08, 2, 0.084);
+      addUprightRun(1, -0.68, 0.36, 9, 1);
+      addUprightRun(1, 0.62, shelfInnerMaxZ - 0.02, 8, 0);
+
+      // Tầng 2: cụm trái đứng -> chồng ngang 3 cuốn hơi lệch phải -> cụm phải ngắn
+      addUprightRun(2, shelfInnerMinZ + 0.03, -0.22, 11, -1);
+      addHorizontalStack(shelfFloorY[2], 0.24, shelfFrontX + 0.09, 3, 0.076);
+      addUprightRun(2, 0.74, shelfInnerMaxZ - 0.02, 7, 1);
+
+      // Tầng 3 (trên cùng, khoảng lọt lòng thấp hơn): trái đứng gọn -> chồng ngang 2 cuốn -> phải đứng nghiêng nhẹ
+      addUprightRun(3, shelfInnerMinZ + 0.03, -0.48, 9, 0);
+      addHorizontalStack(shelfFloorY[3], -0.02, shelfFrontX + 0.10, 2, 0.072);
+      addUprightRun(3, 0.42, shelfInnerMaxZ - 0.02, 9, -1);
+
+      // Nóc kệ bên phải: chồng 3 cuốn cổ điển nằm ngang + đế đồng + nến kem ngắn
+      const topStackCenterZ = 0.96;
+      const topStackFrontX = -0.20;
+      const topStackTopY = addHorizontalStack(topShelfY, topStackCenterZ, topStackFrontX, 3, 0.074, [0, 2, 6]);
+      const candleHolderMat = new THREE.MeshStandardMaterial({
+        color: '#9e7b42',
+        emissive: '#33220d',
+        emissiveIntensity: 0.18,
+        roughness: 0.38,
+        metalness: 0.65
+      });
+      const topCandleX = topStackFrontX + 0.17;
+      const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.10, 0.024, 18), candleHolderMat);
+      saucer.position.set(topCandleX, topStackTopY + 0.012, topStackCenterZ);
+      bookcase.add(saucer);
+      const topCandle = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.076, 0.25, 14), cabinMaterials.oat);
+      topCandle.position.set(topCandleX, topStackTopY + 0.024 + 0.125, topStackCenterZ);
+      bookcase.add(topCandle);
+      const topCandleFlame = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), goldEmissive);
+      topCandleFlame.position.set(topCandleX, topStackTopY + 0.024 + 0.25 + 0.036, topStackCenterZ);
+      topCandleFlame.scale.set(0.52, 1.38, 0.52);
+      bookcase.add(topCandleFlame);
+
+      // Gom tất cả sách vào 7 InstancedMesh theo màu gáy (7 draw calls cực nhẹ)
+      const bookBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+      const bookDummy = new THREE.Object3D();
+      for (let colorIndex = 0; colorIndex < bookMaterialSets.length; colorIndex++) {
+        const entries = bookEntries.filter((e) => e.colorIndex === colorIndex);
+        if (!entries.length) continue;
+        const inst = new THREE.InstancedMesh(bookBoxGeo, bookMaterialSets[colorIndex], entries.length);
+        entries.forEach((b, idx) => {
+          bookDummy.position.set(b.x, b.y, b.z);
+          bookDummy.rotation.set(b.rx, b.ry, b.rz);
+          bookDummy.scale.set(b.sx, b.sy, b.sz);
+          bookDummy.updateMatrix();
+          inst.setMatrixAt(idx, bookDummy.matrix);
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        bookcase.add(inst);
       }
 
-      const pictureTexture = furnitureTextures.winterPicture;
-      const pictureGlassMaterial = new THREE.MeshBasicMaterial({
-        color: '#f5e6ca',
-        transparent: true,
-        opacity: 0.10,
-        depthWrite: false,
+      // Nóc kệ bên trái: chậu gốm đất nung có vành miệng + tán lá xanh olive/xô thơm nhiều lớp
+      const potX = -0.06;
+      const potZ = -1.04;
+      const potProfile = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.145, 0.0),
+        new THREE.Vector2(0.205, 0.13),
+        new THREE.Vector2(0.195, 0.27),
+        new THREE.Vector2(0.215, 0.295),
+        new THREE.Vector2(0.215, 0.33),
+        new THREE.Vector2(0.180, 0.33),
+        new THREE.Vector2(0.175, 0.28)
+      ];
+      const terracottaMat = new THREE.MeshStandardMaterial({
+        color: '#7d4a36',
+        emissive: '#26140c',
+        emissiveIntensity: 0.16,
+        roughness: 0.78,
+        metalness: 0.02
+      });
+      const potMesh = new THREE.Mesh(new THREE.LatheGeometry(potProfile, 22), terracottaMat);
+      potMesh.position.set(potX, topShelfY, potZ);
+      bookcase.add(potMesh);
+      const soilMesh = new THREE.Mesh(
+        new THREE.CircleGeometry(0.178, 16),
+        new THREE.MeshStandardMaterial({ color: '#2b1e16', roughness: 0.96, metalness: 0 })
+      );
+      soilMesh.rotation.x = -Math.PI / 2;
+      soilMesh.position.set(potX, topShelfY + 0.29, potZ);
+      bookcase.add(soilMesh);
+
+      const leafOuterMat = new THREE.MeshStandardMaterial({
+        color: '#3f5b3a',
+        emissive: '#182515',
+        emissiveIntensity: 0.12,
+        roughness: 0.76,
+        metalness: 0,
         side: THREE.DoubleSide
       });
-      for (const z of [-0.86, 0.92]) {
-        const frame = new THREE.Mesh(createBeveledBox(0.10, 0.60, 0.82), walnutLight);
-        frame.position.set(-0.28, 4.28, z);
-        bookcase.add(frame);
-        const picture = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.72, 0.52),
-          new THREE.MeshBasicMaterial({ map: pictureTexture, side: THREE.DoubleSide })
-        );
-        picture.position.set(-0.34, 4.28, z);
-        picture.rotation.y = -Math.PI / 2;
-        bookcase.add(picture);
-        const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.52), pictureGlassMaterial);
-        glass.position.set(-0.355, 4.28, z);
-        glass.rotation.y = -Math.PI / 2;
-        bookcase.add(glass);
+      const leafInnerMat = new THREE.MeshStandardMaterial({
+        color: '#526e44',
+        emissive: '#1f2e18',
+        emissiveIntensity: 0.12,
+        roughness: 0.72,
+        metalness: 0,
+        side: THREE.DoubleSide
+      });
+      const budMat = new THREE.MeshStandardMaterial({
+        color: '#b9a88b',
+        emissive: '#382f20',
+        emissiveIntensity: 0.10,
+        roughness: 0.85,
+        metalness: 0
+      });
+      const leafShape = new THREE.Shape();
+      leafShape.moveTo(0, 0);
+      leafShape.quadraticCurveTo(0.055, 0.14, 0, 0.34);
+      leafShape.quadraticCurveTo(-0.055, 0.14, 0, 0);
+      const softLeafGeo = new THREE.ShapeGeometry(leafShape, 6);
+      const leafPos = softLeafGeo.attributes.position;
+      for (let v = 0; v < leafPos.count; v++) {
+        const y = leafPos.getY(v);
+        leafPos.setZ(v, -Math.pow(y / 0.34, 1.8) * 0.09);
+      }
+      softLeafGeo.computeVertexNormals();
+      const leafDummy = new THREE.Object3D();
+      const outerLeafMesh = new THREE.InstancedMesh(softLeafGeo, leafOuterMat, 12);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + (i % 2) * 0.14;
+        leafDummy.position.set(potX + Math.cos(a) * 0.05, topShelfY + 0.30, potZ + Math.sin(a) * 0.05);
+        leafDummy.rotation.set(0, -a + Math.PI / 2, 0);
+        leafDummy.rotateX(THREE.MathUtils.degToRad(48 + (i % 3) * 10));
+        const sc = 0.92 + (i % 3) * 0.14;
+        leafDummy.scale.set(sc * 1.15, sc, sc);
+        leafDummy.updateMatrix();
+        outerLeafMesh.setMatrixAt(i, leafDummy.matrix);
+      }
+      outerLeafMesh.instanceMatrix.needsUpdate = true;
+      bookcase.add(outerLeafMesh);
+      const innerLeafMesh = new THREE.InstancedMesh(softLeafGeo, leafInnerMat, 10);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + 0.25;
+        leafDummy.position.set(potX + Math.cos(a) * 0.025, topShelfY + 0.32, potZ + Math.sin(a) * 0.025);
+        leafDummy.rotation.set(0, -a + Math.PI / 2, 0);
+        leafDummy.rotateX(THREE.MathUtils.degToRad(18 + (i % 3) * 9));
+        const sc = 0.78 + (i % 2) * 0.18;
+        leafDummy.scale.set(sc, sc * 1.05, sc);
+        leafDummy.updateMatrix();
+        innerLeafMesh.setMatrixAt(i, leafDummy.matrix);
+      }
+      innerLeafMesh.instanceMatrix.needsUpdate = true;
+      bookcase.add(innerLeafMesh);
+      const budGeo = new THREE.SphereGeometry(0.024, 8, 8);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.4;
+        const bud = new THREE.Mesh(budGeo, budMat);
+        bud.position.set(potX + Math.cos(a) * 0.11, topShelfY + 0.56 + (i % 2) * 0.05, potZ + Math.sin(a) * 0.11);
+        bookcase.add(bud);
       }
 
       const doorCanvas = document.createElement('canvas');
