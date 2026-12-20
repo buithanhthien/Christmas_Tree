@@ -2800,14 +2800,86 @@
       addContactShadow(cabinRoom, -9.0, 2.45, 1.9, 3.8);
       addWarmWallGlow(cabinRoom, [-9.66, 1.62, 4.12], [2.8, 2.5], Math.PI / 2);
       addWarmFloorGlow(cabinRoom, -8.45, 2.45, 2.2, 2.4);
-      makeBox(fireplace, [0.92, 1.92, 2.92], stoneMaterial, [0, 1.02, 0]);
+      const fireplaceBody = makeBox(fireplace, [0.92, 1.92, 2.92], stoneMaterial, [0, 1.02, 0]);
       makeBox(fireplace, [0.09, 1.08, 1.60], new THREE.MeshBasicMaterial({ color: '#100b08' }), [0.49, 1.10, 0]);
-      makeBox(fireplace, [0.30, 0.22, 3.18], walnutLight, [0.08, 2.06, 0]);
+      const mantelSlab = makeBox(fireplace, [0.30, 0.22, 3.18], walnutLight, [0.08, 2.06, 0]);
       makeBox(fireplace, [0.82, 0.20, 2.86], walnut, [0.02, 0.17, 0]);
       makeBox(fireplace, [0.12, 0.13, 1.72], walnutLight, [0.50, 1.69, 0]);
       makeBox(fireplace, [0.12, 0.13, 1.72], walnutLight, [0.50, 0.52, 0]);
       makeBox(fireplace, [0.12, 1.25, 0.15], walnutLight, [0.50, 1.10, -0.78]);
       makeBox(fireplace, [0.12, 1.25, 0.15], walnutLight, [0.50, 1.10, 0.78]);
+
+      // Cột ống khói (chimney breast) đo trực tiếp từ hình học thân lò, mặt bệ lò và trần nhà
+      fireplaceBody.geometry.computeBoundingBox();
+      mantelSlab.geometry.computeBoundingBox();
+      const bodyLocalBox = fireplaceBody.geometry.boundingBox;
+      const mantelLocalBox = mantelSlab.geometry.boundingBox;
+      const fireplaceWidth = bodyLocalBox.max.z - bodyLocalBox.min.z;
+      const mantelTopY = mantelSlab.position.y + mantelLocalBox.max.y;
+      const mantelFrontX = mantelSlab.position.x + mantelLocalBox.max.x;
+      const wallLocalX = -CONFIG.livingRoom.width / 2 - fireplace.position.x;
+      const chimneyCeilingY = CONFIG.livingRoom.ceilingY;
+      const chimneyWidth = +(fireplaceWidth * 0.72).toFixed(3);
+      const chimneyBackX = wallLocalX + 0.015; // Tách nhẹ khỏi tường trái tránh Z-fighting
+      const chimneyFrontX = Math.min(0.04, mantelFrontX - 0.16);
+      const chimneyDepth = +(chimneyFrontX - chimneyBackX).toFixed(3);
+      const chimneyCenterX = (chimneyBackX + chimneyFrontX) * 0.5;
+      const chimneyBottomY = mantelTopY - 0.01;
+      const chimneyTopY = chimneyCeilingY + 0.01;
+      const chimneyHeight = chimneyTopY - chimneyBottomY;
+
+      const cloneStoneMat = (repeatX, repeatY, tintHex = '#ffffff') => {
+        const tex = stoneTexture.clone();
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        tex.needsUpdate = true;
+        const mat = stoneMaterial.clone();
+        mat.map = tex;
+        mat.color.set(tintHex);
+        mat.emissive.set('#332014');
+        mat.emissiveIntensity = 0.22;
+        mat.needsUpdate = true;
+        return mat;
+      };
+      const stoneRepeatPerZ = 2 / fireplaceWidth;
+      const stoneRepeatPerY = 1.5 / (bodyLocalBox.max.y - bodyLocalBox.min.y);
+      const chimneyFrontMat = cloneStoneMat(chimneyWidth * stoneRepeatPerZ, chimneyHeight * stoneRepeatPerY, '#f6f3ee');
+      const chimneySideMat = cloneStoneMat(chimneyDepth * stoneRepeatPerZ, chimneyHeight * stoneRepeatPerY, '#ebe7e1');
+      const chimneyTrimMat = cloneStoneMat(chimneyWidth * stoneRepeatPerZ, 0.22 * stoneRepeatPerY, '#dad5ce');
+
+      const chimneyBreast = new THREE.Mesh(
+        new THREE.BoxGeometry(chimneyDepth, chimneyHeight, chimneyWidth),
+        [chimneyFrontMat, chimneyFrontMat, chimneyTrimMat, chimneyTrimMat, chimneySideMat, chimneySideMat]
+      );
+      chimneyBreast.position.set(chimneyCenterX, chimneyBottomY + chimneyHeight * 0.5, 0);
+      fireplace.add(chimneyBreast);
+
+      // Đế chân gờ mảnh tiếp giáp mặt trên bệ lò
+      const chimneyBaseH = 0.16;
+      const chimneyBase = new THREE.Mesh(
+        new THREE.BoxGeometry(chimneyDepth + 0.06, chimneyBaseH, chimneyWidth + 0.14),
+        chimneyTrimMat
+      );
+      chimneyBase.position.set(chimneyBackX + (chimneyDepth + 0.06) * 0.5, chimneyBottomY + chimneyBaseH * 0.5, 0);
+      fireplace.add(chimneyBase);
+
+      // Gờ phào chỉ 2 bậc tại đỉnh cột ống khói áp sát trần nhà
+      const crownLowerH = 0.16;
+      const crownUpperH = 0.14;
+      const crownUpper = new THREE.Mesh(
+        new THREE.BoxGeometry(chimneyDepth + 0.12, crownUpperH, chimneyWidth + 0.26),
+        chimneyTrimMat
+      );
+      crownUpper.position.set(chimneyBackX + (chimneyDepth + 0.12) * 0.5, chimneyTopY - crownUpperH * 0.5, 0);
+      fireplace.add(crownUpper);
+      const crownLower = new THREE.Mesh(
+        new THREE.BoxGeometry(chimneyDepth + 0.06, crownLowerH, chimneyWidth + 0.14),
+        chimneyTrimMat
+      );
+      crownLower.position.set(chimneyBackX + (chimneyDepth + 0.06) * 0.5, chimneyTopY - crownUpperH - crownLowerH * 0.5, 0);
+      fireplace.add(crownLower);
 
       const flameCanvas = document.createElement('canvas');
       flameCanvas.width = 256;
@@ -2905,7 +2977,7 @@
       }
 
       const candleWax = cabinMaterials.oat;
-      for (const z of [-1.12, 1.12]) {
+      for (const z of [-1.30, 1.30]) {
         const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.42, 12), candleWax);
         candle.position.set(-8.86, 2.36, 2.45 + z);
         cabinRoom.add(candle);
@@ -2913,31 +2985,6 @@
         candleFlame.position.set(-8.86, 2.61, 2.45 + z);
         candleFlame.scale.set(0.55, 1.4, 0.55);
         cabinRoom.add(candleFlame);
-      }
-
-      const pictureTexture = furnitureTextures.winterPicture;
-      const pictureGlassMaterial = new THREE.MeshBasicMaterial({
-        color: '#f5e6ca',
-        transparent: true,
-        opacity: 0.10,
-        depthWrite: false,
-        side: THREE.DoubleSide
-      });
-      for (const z of [1.82, 3.08]) {
-        const frame = new THREE.Mesh(createBeveledBox(0.10, 0.52, 0.70), walnutLight);
-        frame.position.set(-8.55, 2.47, z);
-        cabinRoom.add(frame);
-        const picture = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.66, 0.46),
-          new THREE.MeshBasicMaterial({ map: pictureTexture, side: THREE.DoubleSide })
-        );
-        picture.position.set(-8.49, 2.47, z);
-        picture.rotation.y = Math.PI / 2;
-        cabinRoom.add(picture);
-        const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.46), pictureGlassMaterial);
-        glass.position.set(-8.475, 2.47, z);
-        glass.rotation.y = Math.PI / 2;
-        cabinRoom.add(glass);
       }
 
       function addFloorLamp(x, z, scale = 1) {
@@ -3051,6 +3098,14 @@
         bookcase.add(books);
       }
 
+      const pictureTexture = furnitureTextures.winterPicture;
+      const pictureGlassMaterial = new THREE.MeshBasicMaterial({
+        color: '#f5e6ca',
+        transparent: true,
+        opacity: 0.10,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
       for (const z of [-0.86, 0.92]) {
         const frame = new THREE.Mesh(createBeveledBox(0.10, 0.60, 0.82), walnutLight);
         frame.position.set(-0.28, 4.28, z);
