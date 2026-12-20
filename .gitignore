@@ -1,0 +1,14 @@
+# --- Dữ liệu gốc riêng tư (KHÔNG BAO GIỜ đẩy lên GitHub) ---
+private_src/
+album/
+
+# --- Python / bí mật cục bộ / file tạm ---
+__pycache__/
+*.pyc
+.env
+*.bak
+*_old.*
+*.orig
+*.swp
+.DS_Store
+Thumbs.db
