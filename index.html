@@ -5109,7 +5109,11 @@
       const pageHeight = 0.52;
       albumPageWidth = pageWidth;
       albumPageHeight = pageHeight;
-      const sheetCount = Math.ceil((albumPageCount + 2) / 2);
+      // Nếu albumPageCount lẻ, chèn 1 trang giấy kem trơn ở mặt phải của spread ảnh cuối.
+      // Luôn thêm 1 trang giấy kem trơn ở mặt trái của Trang kết để Trang kết nằm trọn trên mặt phải (đọc xuôi, không lật gương).
+      const hasOddTrailingPhoto = albumPageCount % 2 === 1;
+      const totalFaces = 1 + albumPageCount + (hasOddTrailingPhoto ? 1 : 0) + 1 + 1;
+      const sheetCount = Math.ceil(totalFaces / 2);
       const leatherCanvas = document.createElement('canvas');
       leatherCanvas.width = 512;
       leatherCanvas.height = 640;
@@ -5235,14 +5239,11 @@
       intro.ctx.font = '500 24px Georgia, serif';
       intro.ctx.textAlign = 'center';
       intro.ctx.fillText('✦  ✦  ✦', 384, 790);
-      const introMaterial = new THREE.MeshStandardMaterial({
-        map: createAlbumTexture(intro.canvas),
-        emissive: '#fff5e4',
-        emissiveIntensity: 0.68,
-        roughness: 0.94,
-        metalness: 0
+      const introMaterial = new THREE.MeshBasicMaterial({
+        map: configureAlbumPageTexture(createAlbumTexture(intro.canvas)),
+        color: new THREE.Color('#e2dfd8'),
+        toneMapped: true
       });
-      introMaterial.emissiveMap = introMaterial.map;
 
       const outro = createAlbumPaperCanvas(768, 1024, 2026);
       outro.ctx.textAlign = 'center';
@@ -5267,15 +5268,39 @@
       outro.ctx.fillStyle = '#335541';
       outro.ctx.font = '500 48px Georgia, serif';
       outro.ctx.fillText('❧  ❧  ❧', 384, 800);
-      const outroTexture = orientAlbumBackTexture(createAlbumTexture(outro.canvas));
-      const outroMaterial = new THREE.MeshStandardMaterial({
-        map: outroTexture,
-        emissive: '#fff5e4',
-        emissiveIntensity: 0.68,
-        roughness: 0.94,
-        metalness: 0
+      // Trang kết luôn đặt ở mặt phải (front, chỉ số chẵn) -> KHÔNG dùng orientAlbumBackTexture để chữ luôn đọc xuôi trái–phải
+      const outroMaterial = new THREE.MeshBasicMaterial({
+        map: configureAlbumPageTexture(createAlbumTexture(outro.canvas)),
+        color: new THREE.Color('#e2dfd8'),
+        toneMapped: true
       });
-      outroMaterial.emissiveMap = outroTexture;
+
+      // Tạo mặt giấy kem ấm trang trí nhẹ (đồng bộ tông giấy với Lời mở đầu / Trang kết, không lóa Bloom)
+      const createCreamBlankMaterial = (seed, isBack) => {
+        const blank = createAlbumPaperCanvas(768, 1024, seed);
+        blank.ctx.strokeStyle = 'rgba(173, 131, 69, 0.36)';
+        blank.ctx.lineWidth = 2;
+        blank.ctx.beginPath();
+        blank.ctx.moveTo(384, 492);
+        blank.ctx.lineTo(404, 512);
+        blank.ctx.lineTo(384, 532);
+        blank.ctx.lineTo(364, 512);
+        blank.ctx.closePath();
+        blank.ctx.stroke();
+        blank.ctx.fillStyle = 'rgba(154, 116, 65, 0.45)';
+        blank.ctx.font = '500 22px Georgia, serif';
+        blank.ctx.textAlign = 'center';
+        blank.ctx.textBaseline = 'middle';
+        blank.ctx.fillText('✦', 384, 512);
+        const tex = configureAlbumPageTexture(
+          isBack ? orientAlbumBackTexture(createAlbumTexture(blank.canvas)) : createAlbumTexture(blank.canvas)
+        );
+        return new THREE.MeshBasicMaterial({
+          map: tex,
+          color: new THREE.Color('#e2dfd8'),
+          toneMapped: true
+        });
+      };
 
       const root = new THREE.Group();
       const restRotY = Math.PI - 0.22; // Xoay chéo nhẹ tự nhiên ~12.6° trên mặt đệm ghế đơn
@@ -5385,9 +5410,15 @@
       };
       albumFaceMaterials = [
         introMaterial,
-        ...Array.from({ length: albumPageCount }, (_, index) => albumPageMaterial(placeholderTexture, index % 2 === 0)),
-        outroMaterial
+        ...Array.from({ length: albumPageCount }, (_, index) => albumPageMaterial(placeholderTexture, index % 2 === 0))
       ];
+      if (hasOddTrailingPhoto) {
+        // Bù 1 mặt phải giấy kem ấm khi tổng số trang ảnh lẻ để Trang kết không dính vào spread ảnh cuối
+        albumFaceMaterials.push(createCreamBlankMaterial(2091, false));
+      }
+      // Mặt trái của Trang kết (chỉ số lẻ = back) + mặt phải của Trang kết (chỉ số chẵn = front)
+      albumFaceMaterials.push(createCreamBlankMaterial(2097, true));
+      albumFaceMaterials.push(outroMaterial);
 
       const sheetsBaseRightY = boardHalfY * 2 + paperThickness + 0.0008;
       const sheetsTopRightY = sheetsBaseRightY + Math.max(0, sheetCount - 1) * 0.0011;
@@ -5427,7 +5458,7 @@
         new THREE.PlaneGeometry(pageWidth, pageHeight),
         new THREE.MeshBasicMaterial({
           map: linerTexture,
-          color: new THREE.Color('#fffaf0'),
+          color: new THREE.Color('#e2dfd8'),
           toneMapped: true
         })
       );
@@ -5538,8 +5569,8 @@
         root.add(pivot);
         const geometry = new THREE.PlaneGeometry(pageWidth, pageHeight, 10, 1);
         geometry.translate(pageWidth / 2, 0, 0);
-        const frontMaterial = albumFaceMaterials[i * 2];
-        const backMaterial = albumFaceMaterials[i * 2 + 1];
+        const frontMaterial = albumFaceMaterials[i * 2] || createCreamBlankMaterial(2200 + i * 2, false);
+        const backMaterial = albumFaceMaterials[i * 2 + 1] || createCreamBlankMaterial(2201 + i * 2, true);
         const front = new THREE.Mesh(geometry, frontMaterial);
         front.rotation.x = -Math.PI / 2;
         front.position.z = 0.0008;
@@ -5558,7 +5589,7 @@
         new THREE.PlaneGeometry(pageWidth, pageHeight),
         new THREE.MeshBasicMaterial({
           map: linerTexture,
-          color: new THREE.Color('#fffaf0'),
+          color: new THREE.Color('#e2dfd8'),
           toneMapped: true,
           side: THREE.DoubleSide,
           depthTest: false,
@@ -5717,9 +5748,13 @@
         positions.needsUpdate = true;
         sheet.geometry.computeVertexNormals();
       });
-      const outroState = albumSheets.length + 1;
+      const outroState = albumSheets.length;
       const backCoverState = outroState + 1;
       const rearCoverClosed = albumIsOpen && albumState === backCoverState;
+      const lastSheet = albumSheets[albumSheets.length - 1];
+      if (lastSheet) {
+        lastSheet.pivot.visible = !rearCoverClosed;
+      }
       if (albumClosedHitbox) albumClosedHitbox.visible = !albumIsOpen && safeState.doorOpen;
       if (albumOpenHitbox) albumOpenHitbox.visible = albumIsOpen;
       if (albumOpenHitbox) {
@@ -5737,9 +5772,9 @@
       if (albumBottomCover) albumBottomCover.visible = !rearCoverClosed;
       if (albumBottomCoverFace) albumBottomCoverFace.visible = !rearCoverClosed;
       if (albumBackCoverPivot) {
-        albumBackCoverPivot.visible = albumIsOpen && albumState >= outroState;
+        albumBackCoverPivot.visible = albumIsOpen && albumState === backCoverState;
         if (albumBackCoverPivot.rotation.z === 0 && albumBackLiner) {
-          albumBackLiner.visible = albumIsOpen && albumState === outroState;
+          albumBackLiner.visible = false;
         }
       }
       if (albumBackCoverCorners) {
@@ -5759,7 +5794,7 @@
       if (!controlsElement || !status || !previous || !next) return;
       controlsElement.classList.toggle('is-open', albumIsOpen);
       controlsElement.setAttribute('aria-hidden', String(!albumIsOpen));
-      const outroState = albumSheets.length + 1;
+      const outroState = albumSheets.length;
       const backCoverState = outroState + 1;
       if (albumState === 0) {
         status.textContent = 'Bìa';
@@ -5772,7 +5807,9 @@
       } else {
         const firstPhoto = (albumState - 2) * 2 + 1;
         const lastPhoto = Math.min(firstPhoto + 1, albumPageCount);
-        status.textContent = `Trang ${firstPhoto}–${lastPhoto} / ${albumPageCount}`;
+        status.textContent = firstPhoto === lastPhoto
+          ? `Trang ${firstPhoto} / ${albumPageCount}`
+          : `Trang ${firstPhoto}–${lastPhoto} / ${albumPageCount}`;
       }
       const busy = Boolean(albumTurn || albumCameraTransition || albumClosing);
       previous.disabled = !albumIsOpen || albumState === 0 || busy;
@@ -6152,7 +6189,7 @@
 
     function setAlbumTurn(direction, closing = false) {
       if (albumTurn || !albumRoot) return;
-      const outroState = albumSheets.length + 1;
+      const outroState = albumSheets.length;
       const backCoverState = outroState + 1;
       if ((direction > 0 && albumState === outroState) ||
           (direction < 0 && albumState === backCoverState)) {
@@ -6178,6 +6215,7 @@
           );
         }
         albumTurn = turn;
+        if (albumBackCoverPivot) albumBackCoverPivot.visible = true;
         if (albumBackLiner) albumBackLiner.visible = Math.cos(turn.from) > 0;
         playAlbumPageSound(openingBackCover ? 'cover-open' : 'cover-close');
         updateAlbumControls();
@@ -6348,10 +6386,10 @@
     function updateAlbumBackdrop() {
       if (!albumBackdropPlane || !albumBackdropPlane.visible) return;
       const direction = camera.getWorldDirection(new THREE.Vector3());
-      const distance = Math.max(camera.position.distanceTo(controls.target) + 0.22, 0.35);
+      const distance = Math.max(camera.position.distanceTo(controls.target) + 0.16, 0.35);
       const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-      const height = 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5) * 1.18;
-      const width = height * aspect * 1.18;
+      const height = 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5) * 1.24;
+      const width = height * aspect * 1.24;
       albumBackdropPlane.position.copy(camera.position).addScaledVector(direction, distance);
       albumBackdropPlane.quaternion.copy(camera.quaternion);
       albumBackdropPlane.scale.set(width, height, 1);
@@ -6398,7 +6436,7 @@
         albumOpenPos,
         albumOpenQuaternion,
         albumViewCameraPose,
-        0.71
+        0.90
       );
     }
 
@@ -6529,7 +6567,7 @@
 
     function turnAlbumPage(direction) {
       if (!albumIsOpen || albumClosing || albumCameraTransition || albumTurn) return;
-      if (direction > 0 && albumState === albumSheets.length + 2) {
+      if (direction > 0 && albumState === albumSheets.length + 1) {
         requestAlbumClose();
         return;
       }
@@ -6577,7 +6615,7 @@
           if (transition.kind === 'open-pull') {
             startAlbumOpenSecondPhase();
           } else if (transition.kind === 'open-lift') {
-            if (albumBackdropMaterial) albumBackdropMaterial.opacity = 0.71;
+            if (albumBackdropMaterial) albumBackdropMaterial.opacity = 0.90;
             updateAlbumBackdrop();
             setAlbumTurn(1);
           } else if (transition.kind === 'stow-out') {
@@ -6611,6 +6649,10 @@
           albumCoverPivot.rotation.z = THREE.MathUtils.lerp(turn.from, turn.to, eased);
         } else if (turn.backCover) {
           albumBackCoverPivot.rotation.z = THREE.MathUtils.lerp(turn.from, turn.to, eased);
+          const lastSheet = albumSheets[albumSheets.length - 1];
+          if (lastSheet) {
+            lastSheet.pivot.visible = turn.direction > 0 ? raw < 0.50 : raw > 0.50;
+          }
           if (albumBackLiner) albumBackLiner.visible = Math.cos(albumBackCoverPivot.rotation.z) > 0;
           if (albumBackCoverCorners) {
             albumBackCoverCorners.visible = turn.direction > 0 ? raw >= 0.48 : raw <= 0.52;
