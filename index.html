@@ -3776,153 +3776,369 @@
       sconceGlow.scale.set(0.72, 0.86, 1);
       cabinRoom.add(sconceGlow);
 
-      const coatBarZ = 6.62;
-      makeBox(cabinRoom, [0.10, 0.13, 1.02], walnutLight, [SIDE_DOOR.wallX - 0.22, 2.26, coatBarZ]);
-      for (const offset of [-0.38, -0.13, 0.13, 0.38]) {
-        const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.21, 10), doorBrass);
-        peg.rotation.z = Math.PI / 2;
-        peg.position.set(SIDE_DOOR.wallX - 0.39, 2.17, coatBarZ + offset);
-        cabinRoom.add(peg);
-        const pegTip = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), doorBrass);
-        pegTip.position.set(SIDE_DOOR.wallX - 0.50, 2.20, coatBarZ + offset);
-        cabinRoom.add(pegTip);
-      }
-      const coatShape = new THREE.Shape();
-      coatShape.moveTo(-0.31, 0.76);
-      coatShape.quadraticCurveTo(-0.18, 0.88, -0.08, 0.75);
-      coatShape.lineTo(0, 0.68);
-      coatShape.lineTo(0.08, 0.75);
-      coatShape.quadraticCurveTo(0.18, 0.88, 0.31, 0.76);
-      coatShape.lineTo(0.44, 0.34);
-      coatShape.quadraticCurveTo(0.46, 0.24, 0.36, 0.20);
-      coatShape.lineTo(0.28, 0.36);
-      coatShape.lineTo(0.23, 0.04);
-      coatShape.quadraticCurveTo(0, -0.02, -0.23, 0.04);
-      coatShape.lineTo(-0.28, 0.36);
-      coatShape.lineTo(-0.36, 0.20);
-      coatShape.quadraticCurveTo(-0.46, 0.24, -0.44, 0.34);
-      coatShape.closePath();
-      const coatGeometry = new THREE.ExtrudeGeometry(coatShape, {
-        depth: 0.09,
+      // --- Góc treo đồ đôi vợ chồng cạnh cửa vòm (cây treo đứng + đồ đôi + thảm chùi chân + 2 đôi ủng) ---
+      const floorY = 0;
+      const doorFrameOuterZ = SIDE_DOOR.centerZ + SIDE_DOOR.width * 0.5 + 0.17; // 5.41
+      const entryGroup = new THREE.Group();
+      cabinRoom.add(entryGroup);
+
+      // 1) Cây treo đồ đứng cổ điển bằng gỗ (chân kiềng 4 chấu chạm khít sàn, 6 tay móc 2 tầng)
+      const coatRackX = SIDE_DOOR.wallX - 0.88; // 8.92 — cách xa tường phải & phào ngang
+      const coatRackZ = Math.max(doorFrameOuterZ + 1.66, 7.08);
+      const coatRack = new THREE.Group();
+      coatRack.position.set(coatRackX, floorY, coatRackZ);
+      entryGroup.add(coatRack);
+
+      const rackWoodMat = new THREE.MeshStandardMaterial({
+        map: furnitureTextures.woodTexture,
+        color: '#805232',
+        emissive: '#382010',
+        emissiveIntensity: 0.26,
+        roughness: 0.78,
+        metalness: 0.04
+      });
+      const rackBrassMat = new THREE.MeshStandardMaterial({
+        color: '#c49d5a',
+        emissive: '#3c2a10',
+        emissiveIntensity: 0.20,
+        roughness: 0.40,
+        metalness: 0.62
+      });
+
+      // Thân trụ gỗ tiện tròn thon dần lên trên + núm đỉnh
+      const poleProfile = [
+        new THREE.Vector2(0.0, 0.04),
+        new THREE.Vector2(0.088, 0.04),
+        new THREE.Vector2(0.095, 0.10),
+        new THREE.Vector2(0.068, 0.24),
+        new THREE.Vector2(0.056, 0.86),
+        new THREE.Vector2(0.068, 0.90),
+        new THREE.Vector2(0.052, 0.94),
+        new THREE.Vector2(0.046, 1.88),
+        new THREE.Vector2(0.062, 1.93),
+        new THREE.Vector2(0.044, 1.98),
+        new THREE.Vector2(0.038, 2.34),
+        new THREE.Vector2(0.054, 2.39),
+        new THREE.Vector2(0.042, 2.43),
+        new THREE.Vector2(0.052, 2.47),
+        new THREE.Vector2(0.0, 2.52)
+      ];
+      const rackPole = new THREE.Mesh(new THREE.LatheGeometry(poleProfile, 18), rackWoodMat);
+      coatRack.add(rackPole);
+
+      // Kiềng 4 chấu gỗ vững chắc (chân đế chạm khít floorY)
+      const legShape = new THREE.Shape();
+      legShape.moveTo(0.04, 0.36);
+      legShape.quadraticCurveTo(0.22, 0.30, 0.33, 0.12);
+      legShape.lineTo(0.39, 0.0);
+      legShape.lineTo(0.31, 0.0);
+      legShape.quadraticCurveTo(0.20, 0.16, 0.04, 0.22);
+      legShape.closePath();
+      const legGeo = new THREE.ExtrudeGeometry(legShape, {
+        depth: 0.055,
         bevelEnabled: true,
         bevelSegments: 2,
-        bevelSize: 0.025,
-        bevelThickness: 0.018,
-        curveSegments: 8
+        bevelSize: 0.008,
+        bevelThickness: 0.008
       });
-      const coatMaterial = new THREE.MeshStandardMaterial({
-        map: furnitureTextures.textileTexture,
-        color: '#5e181e',
-        emissive: '#35140f',
-        emissiveIntensity: 0.18,
-        roughness: 0.93,
-        metalness: 0
-      });
-      const coat = new THREE.Mesh(coatGeometry, coatMaterial);
-      coat.position.set(SIDE_DOOR.wallX - 0.45, 1.44, coatBarZ - 0.37);
-      coat.rotation.y = -Math.PI / 2;
-      cabinRoom.add(coat);
-      const coatCollarShape = new THREE.Shape();
-      coatCollarShape.moveTo(-0.16, 0.76);
-      coatCollarShape.lineTo(0, 0.61);
-      coatCollarShape.lineTo(0.16, 0.76);
-      coatCollarShape.closePath();
-      const coatCollar = new THREE.Mesh(
-        new THREE.ShapeGeometry(coatCollarShape),
-        doorFrameMaterial
-      );
-      coatCollar.position.set(SIDE_DOOR.wallX - 0.46, 1.44, coatBarZ - 0.37);
-      coatCollar.rotation.y = -Math.PI / 2;
-      cabinRoom.add(coatCollar);
+      legGeo.translate(0, 0, -0.0275);
+      for (let i = 0; i < 4; i++) {
+        const leg = new THREE.Mesh(legGeo, rackWoodMat);
+        leg.rotation.y = Math.PI / 4 + i * (Math.PI / 2);
+        coatRack.add(leg);
+      }
 
+      // Hàm dựng 1 tay móc đồng thau hướng ra góc angleY (0=+X, PI=-X phòng)
+      const addRackHook = (y, angleY, reach = 0.24, rise = 0.065) => {
+        const hookGroup = new THREE.Group();
+        hookGroup.position.set(0, y, 0);
+        hookGroup.rotation.y = -angleY;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.03, 0, 0),
+          new THREE.Vector3(reach * 0.55, rise * 0.28, 0),
+          new THREE.Vector3(reach, rise, 0)
+        ]);
+        const arm = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.015, 7, false), rackBrassMat);
+        hookGroup.add(arm);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), rackBrassMat);
+        tip.position.set(reach, rise, 0);
+        hookGroup.add(tip);
+        coatRack.add(hookGroup);
+        return new THREE.Vector3(Math.cos(angleY) * reach, y + rise, Math.sin(angleY) * reach);
+      };
+
+      // Tầng móc dưới (4 tay: 2 áo khoác mở rộng hai bên + 2 khăn choàng ở giữa mặt trước, không chồng lấn)
+      const hookHusbandCoat = addRackHook(1.94, Math.PI - 0.96, 0.30, 0.07);
+      const hookWifeCoat = addRackHook(1.94, Math.PI + 0.96, 0.30, 0.07);
+      const hookHusbandScarf = addRackHook(1.98, Math.PI - 0.30, 0.26, 0.06);
+      const hookWifeScarf = addRackHook(1.98, Math.PI + 0.30, 0.25, 0.06);
+      const hookHusbandBeanie = addRackHook(2.29, Math.PI - 0.62, 0.22, 0.06);
+      const hookWifeBeanie = addRackHook(2.29, Math.PI + 0.62, 0.22, 0.06);
+
+      // 2) Bộ đôi áo khoác đỏ đô (chồng lớn/dài hơn ~18%, vợ nhỏ/gọn hơn)
+      const createCoatMesh = (scaleW, scaleH, colorHex, collarHex) => {
+        const g = new THREE.Group();
+        const shape = new THREE.Shape();
+        shape.moveTo(-0.23, 0.78);
+        shape.quadraticCurveTo(-0.12, 0.86, -0.05, 0.79);
+        shape.lineTo(0, 0.72);
+        shape.lineTo(0.05, 0.79);
+        shape.quadraticCurveTo(0.12, 0.86, 0.23, 0.78);
+        shape.lineTo(0.32, 0.34);
+        shape.quadraticCurveTo(0.33, 0.24, 0.25, 0.21);
+        shape.lineTo(0.20, 0.38);
+        shape.lineTo(0.19, 0.02);
+        shape.quadraticCurveTo(0, -0.04, -0.19, 0.02);
+        shape.lineTo(-0.20, 0.38);
+        shape.lineTo(-0.25, 0.21);
+        shape.quadraticCurveTo(-0.33, 0.24, -0.32, 0.34);
+        shape.closePath();
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: 0.08,
+          bevelEnabled: true,
+          bevelSegments: 2,
+          bevelSize: 0.024,
+          bevelThickness: 0.018,
+          curveSegments: 8
+        });
+        geo.translate(0, -0.82, -0.04); // Gốc tọa độ nằm tại điểm móc cổ áo
+        const mat = new THREE.MeshStandardMaterial({
+          map: furnitureTextures.textileTexture,
+          color: colorHex,
+          emissive: '#421619',
+          emissiveIntensity: 0.28,
+          roughness: 0.86,
+          metalness: 0
+        });
+        const body = new THREE.Mesh(geo, mat);
+        body.scale.set(scaleW, scaleH, 1);
+        g.add(body);
+        const collarShape = new THREE.Shape();
+        collarShape.moveTo(-0.14, 0.0);
+        collarShape.lineTo(0, -0.17);
+        collarShape.lineTo(0.14, 0.0);
+        collarShape.closePath();
+        const collar = new THREE.Mesh(
+          new THREE.ShapeGeometry(collarShape),
+          new THREE.MeshStandardMaterial({ color: collarHex, roughness: 0.84, metalness: 0, side: THREE.DoubleSide })
+        );
+        collar.scale.set(scaleW, scaleH, 1);
+        collar.position.set(0, -0.02, 0.062);
+        g.add(collar);
+        return g;
+      };
+      const husbandCoat = createCoatMesh(1.06, 1.15, '#76232a', '#4f181d');
+      husbandCoat.position.copy(hookHusbandCoat).add(new THREE.Vector3(0, -0.02, -0.04));
+      husbandCoat.rotation.y = -Math.PI / 2 + 0.12;
+      coatRack.add(husbandCoat);
+
+      const wifeCoat = createCoatMesh(0.88, 0.94, '#842b34', '#581c22');
+      wifeCoat.position.copy(hookWifeCoat).add(new THREE.Vector3(0, -0.02, 0.04));
+      wifeCoat.rotation.y = -Math.PI / 2 - 0.12;
+      coatRack.add(wifeCoat);
+
+      // 3) Hai khăn choàng be/kem có kẻ dệt & tua rua (CanvasTexture thủ tục)
       const scarfCanvas = document.createElement('canvas');
       scarfCanvas.width = 256;
       scarfCanvas.height = 256;
       const scarfCtx = scarfCanvas.getContext('2d');
-      scarfCtx.fillStyle = '#bfa584';
+      scarfCtx.fillStyle = '#cab291';
       scarfCtx.fillRect(0, 0, 256, 256);
-      scarfCtx.strokeStyle = 'rgba(95, 57, 34, 0.34)';
-      scarfCtx.lineWidth = 7;
-      for (let y = 12; y < 256; y += 24) {
+      scarfCtx.strokeStyle = 'rgba(110, 62, 38, 0.34)';
+      scarfCtx.lineWidth = 8;
+      for (let y = 16; y < 256; y += 32) {
         scarfCtx.beginPath();
         scarfCtx.moveTo(0, y);
-        scarfCtx.lineTo(256, y + 3);
+        scarfCtx.lineTo(256, y);
         scarfCtx.stroke();
       }
-      scarfCtx.strokeStyle = 'rgba(232, 210, 176, 0.34)';
+      scarfCtx.strokeStyle = 'rgba(238, 224, 198, 0.42)';
       scarfCtx.lineWidth = 5;
-      for (let x = 10; x < 256; x += 22) {
+      for (let x = 14; x < 256; x += 28) {
         scarfCtx.beginPath();
         scarfCtx.moveTo(x, 0);
-        scarfCtx.lineTo(x - 3, 256);
+        scarfCtx.lineTo(x, 256);
         scarfCtx.stroke();
       }
       const scarfTexture = new THREE.CanvasTexture(scarfCanvas);
       scarfTexture.colorSpace = THREE.SRGBColorSpace;
       scarfTexture.wrapS = THREE.RepeatWrapping;
       scarfTexture.wrapT = THREE.RepeatWrapping;
-      scarfTexture.repeat.set(2, 2);
-      const scarfMaterial = new THREE.MeshStandardMaterial({
+      scarfTexture.repeat.set(1.5, 2.5);
+      const scarfMat = new THREE.MeshStandardMaterial({
         map: scarfTexture,
-        color: '#bfa584',
-        emissive: '#392819',
-        emissiveIntensity: 0.16,
-        roughness: 0.96
+        color: '#d4be9e',
+        emissive: '#473422',
+        emissiveIntensity: 0.24,
+        roughness: 0.86
       });
-      const scarfCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(SIDE_DOOR.wallX - 0.48, 2.34, coatBarZ + 0.31),
-        new THREE.Vector3(SIDE_DOOR.wallX - 0.64, 2.24, coatBarZ + 0.33),
-        new THREE.Vector3(SIDE_DOOR.wallX - 0.68, 2.00, coatBarZ + 0.35),
-        new THREE.Vector3(SIDE_DOOR.wallX - 0.68, 1.60, coatBarZ + 0.36),
-        new THREE.Vector3(SIDE_DOOR.wallX - 0.66, 1.38, coatBarZ + 0.40)
-      ]);
-      cabinRoom.add(new THREE.Mesh(new THREE.TubeGeometry(scarfCurve, 28, 0.055, 8, false), scarfMaterial));
+      const fringeMat = new THREE.MeshStandardMaterial({
+        color: '#d9c6a7',
+        roughness: 0.90
+      });
+      const createDrapedScarf = (anchor, dirZ, length, radius) => {
+        const g = new THREE.Group();
+        const pts = [
+          new THREE.Vector3(anchor.x, anchor.y + 0.01, anchor.z - dirZ * 0.02),
+          new THREE.Vector3(anchor.x - 0.05, anchor.y - length * 0.14, anchor.z + dirZ * 0.04),
+          new THREE.Vector3(anchor.x - 0.08, anchor.y - length * 0.56, anchor.z + dirZ * 0.06),
+          new THREE.Vector3(anchor.x - 0.06, anchor.y - length, anchor.z + dirZ * 0.08)
+        ];
+        const backPts = [
+          new THREE.Vector3(anchor.x, anchor.y + 0.01, anchor.z - dirZ * 0.02),
+          new THREE.Vector3(anchor.x + 0.03, anchor.y - length * 0.18, anchor.z + dirZ * 0.02),
+          new THREE.Vector3(anchor.x + 0.04, anchor.y - length * 0.72, anchor.z + dirZ * 0.03)
+        ];
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, radius, 8, false), scarfMat));
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(backPts), 16, radius * 0.88, 8, false), scarfMat));
+        const end = pts[pts.length - 1];
+        for (let i = -1; i <= 1; i++) {
+          const fringe = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.007, 0.075, 5), fringeMat);
+          fringe.position.set(end.x + i * 0.022, end.y - 0.035, end.z);
+          g.add(fringe);
+        }
+        return g;
+      };
+      coatRack.add(createDrapedScarf(hookHusbandScarf, -1, 0.84, 0.050));
+      coatRack.add(createDrapedScarf(hookWifeScarf, 1, 0.68, 0.041));
 
+      // 4) Hai mũ len đôi vành gấp có quả bông nhỏ (trên 2 tay móc cao nhất)
+      const createBeanie = (scale, crownHex, brimHex) => {
+        const g = new THREE.Group();
+        const crownMat = new THREE.MeshStandardMaterial({
+          map: furnitureTextures.textileTexture,
+          color: crownHex,
+          emissive: '#281512',
+          emissiveIntensity: 0.14,
+          roughness: 0.88
+        });
+        const brimMat = new THREE.MeshStandardMaterial({
+          map: furnitureTextures.textileTexture,
+          color: brimHex,
+          emissive: '#2e2218',
+          emissiveIntensity: 0.14,
+          roughness: 0.90
+        });
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), crownMat);
+        crown.scale.set(1, 1.18, 0.92);
+        g.add(crown);
+        const brim = new THREE.Mesh(new THREE.TorusGeometry(0.106, 0.032, 8, 18), brimMat);
+        brim.rotation.x = Math.PI / 2;
+        brim.position.y = -0.025;
+        g.add(brim);
+        const pom = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), brimMat);
+        pom.position.set(0, 0.15, 0);
+        g.add(pom);
+        g.scale.setScalar(scale);
+        return g;
+      };
+      const husbandBeanie = createBeanie(1.06, '#6e2127', '#cbb596');
+      husbandBeanie.position.copy(hookHusbandBeanie).add(new THREE.Vector3(-0.02, -0.02, 0));
+      husbandBeanie.rotation.z = 0.24;
+      husbandBeanie.rotation.x = -0.18;
+      coatRack.add(husbandBeanie);
+
+      const wifeBeanie = createBeanie(0.86, '#cbb596', '#7a2830');
+      wifeBeanie.position.copy(hookWifeBeanie).add(new THREE.Vector3(-0.02, -0.02, 0));
+      wifeBeanie.rotation.z = 0.22;
+      wifeBeanie.rotation.x = 0.16;
+      coatRack.add(wifeBeanie);
+
+      addContactShadow(cabinRoom, coatRackX, coatRackZ, 1.05, 1.05);
+
+      // 5) Tấm thảm chùi chân nhỏ dệt thừng/vải nâu be ấm chạm khít sàn (không Z-fighting)
+      const matCanvas = document.createElement('canvas');
+      matCanvas.width = 256;
+      matCanvas.height = 256;
+      const matCtx = matCanvas.getContext('2d');
+      matCtx.fillStyle = '#8b6e50';
+      matCtx.fillRect(0, 0, 256, 256);
+      const matRng = createSeededRandom(5107);
+      for (let y = 0; y < 256; y += 6) {
+        matCtx.fillStyle = y % 12 === 0 ? 'rgba(60, 40, 24, 0.22)' : 'rgba(220, 194, 158, 0.18)';
+        matCtx.fillRect(0, y, 256, 3);
+      }
+      for (let i = 0; i < 900; i++) {
+        matCtx.fillStyle = matRng() > 0.5 ? 'rgba(235, 210, 175, 0.08)' : 'rgba(42, 26, 16, 0.10)';
+        matCtx.fillRect(matRng() * 256, matRng() * 256, 3, 2);
+      }
+      matCtx.strokeStyle = '#533824';
+      matCtx.lineWidth = 18;
+      matCtx.strokeRect(9, 9, 238, 238);
+      matCtx.strokeStyle = 'rgba(218, 190, 152, 0.45)';
+      matCtx.lineWidth = 3;
+      matCtx.strokeRect(24, 24, 208, 208);
+      const doormatTex = new THREE.CanvasTexture(matCanvas);
+      doormatTex.colorSpace = THREE.SRGBColorSpace;
+      const doormatMat = new THREE.MeshStandardMaterial({
+        map: doormatTex,
+        emissive: '#332215',
+        emissiveIntensity: 0.22,
+        roughness: 0.88,
+        metalness: 0
+      });
+      const doormatX = SIDE_DOOR.wallX - 0.94;
+      const doormatZ = 6.00;
+      const doormatMesh = new THREE.Mesh(createBeveledBox(0.96, 0.022, 1.38, 0.012), doormatMat);
+      doormatMesh.position.set(doormatX, floorY + 0.015, doormatZ);
+      entryGroup.add(doormatMesh);
+      entryGroup.updateMatrixWorld(true);
+      const doormatTopY = new THREE.Box3().setFromObject(doormatMesh).max.y;
+
+      // 6) Hai đôi ủng nâu cổ lông kem đặt khít trên mặt thảm (chồng lớn hơn bên trái, vợ nhỏ hơn ~18% bên phải)
       const bootShape = new THREE.Shape();
-      bootShape.moveTo(-0.12, 0.68);
-      bootShape.lineTo(0.04, 0.68);
-      bootShape.lineTo(0.05, 0.25);
-      bootShape.quadraticCurveTo(0.08, 0.17, -0.06, 0.14);
-      bootShape.lineTo(-0.34, 0.11);
-      bootShape.quadraticCurveTo(-0.43, 0.09, -0.40, 0.025);
-      bootShape.lineTo(0.06, 0.025);
-      bootShape.quadraticCurveTo(0.14, 0.05, 0.14, 0.14);
-      bootShape.lineTo(0.11, 0.25);
-      bootShape.lineTo(0.10, 0.68);
+      bootShape.moveTo(-0.12, 0.64);
+      bootShape.lineTo(0.04, 0.64);
+      bootShape.lineTo(0.05, 0.24);
+      bootShape.quadraticCurveTo(0.08, 0.16, -0.06, 0.13);
+      bootShape.lineTo(-0.34, 0.10);
+      bootShape.quadraticCurveTo(-0.42, 0.08, -0.39, 0.02);
+      bootShape.lineTo(0.06, 0.02);
+      bootShape.quadraticCurveTo(0.14, 0.045, 0.14, 0.13);
+      bootShape.lineTo(0.11, 0.24);
+      bootShape.lineTo(0.10, 0.64);
       bootShape.closePath();
       const bootGeometry = new THREE.ExtrudeGeometry(bootShape, {
-        depth: 0.19,
+        depth: 0.18,
         bevelEnabled: true,
         bevelSegments: 2,
-        bevelSize: 0.025,
-        bevelThickness: 0.02,
+        bevelSize: 0.022,
+        bevelThickness: 0.018,
         curveSegments: 8
       });
       const bootMaterial = new THREE.MeshStandardMaterial({
-        color: '#3d2113',
-        emissive: '#29170d',
+        color: '#4c2a18',
+        emissive: '#26140b',
         emissiveIntensity: 0.14,
-        roughness: 0.88
+        roughness: 0.84
       });
       const bootFur = new THREE.MeshStandardMaterial({
         map: furnitureTextures.textileTexture,
-        color: '#c7b194',
-        emissive: '#59402a',
-        emissiveIntensity: 0.15,
-        roughness: 0.96
+        color: '#cfb99c',
+        emissive: '#4d3724',
+        emissiveIntensity: 0.14,
+        roughness: 0.90
       });
-      for (let i = 0; i < 2; i++) {
-        const boot = new THREE.Group();
-        boot.position.set(SIDE_DOOR.wallX - 0.48, 0, coatBarZ + (i === 0 ? -0.19 : 0.18));
-        boot.rotation.y = i === 0 ? -0.08 : 0.11;
-        const bootMesh = new THREE.Mesh(bootGeometry, bootMaterial);
-        boot.add(bootMesh);
-        const cuff = new THREE.Mesh(createBeveledBox(0.19, 0.13, 0.24, 0.045), bootFur);
-        cuff.position.set(-0.035, 0.65, 0.095);
-        boot.add(cuff);
-        cabinRoom.add(boot);
-      }
-      addContactShadow(cabinRoom, SIDE_DOOR.wallX - 0.70, coatBarZ, 0.95, 0.82);
+      const placeBootPair = (centerZ, scale, toeSpreadRad) => {
+        for (let i = 0; i < 2; i++) {
+          const boot = new THREE.Group();
+          const offsetZ = (i === 0 ? -0.115 : 0.115) * scale;
+          boot.scale.setScalar(scale);
+          boot.rotation.y = (i === 0 ? -toeSpreadRad : toeSpreadRad);
+          boot.add(new THREE.Mesh(bootGeometry, bootMaterial));
+          const cuff = new THREE.Mesh(createBeveledBox(0.18, 0.125, 0.225, 0.04), bootFur);
+          cuff.position.set(-0.032, 0.61, 0.09);
+          boot.add(cuff);
+          boot.position.set(doormatX + 0.08 + (i === 0 ? -0.02 : 0.02), doormatTopY, centerZ + offsetZ);
+          entryGroup.add(boot);
+          boot.updateMatrixWorld(true);
+          const bootBox = new THREE.Box3().setFromObject(boot);
+          boot.position.y += (doormatTopY - bootBox.min.y) + 0.001;
+        }
+      };
+      placeBootPair(doormatZ - 0.28, 1.04, 0.11); // Đôi chồng (lớn hơn, bên trái)
+      placeBootPair(doormatZ + 0.29, 0.85, 0.14); // Đôi vợ (nhỏ hơn ~18%, bên phải)
+      addContactShadow(cabinRoom, doormatX, doormatZ, 1.18, 1.48);
 
       const warmDoorGlow = new THREE.Sprite(new THREE.SpriteMaterial({
         map: furnitureTextures.warmGlow,
