@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createSeededRandom } from '../utils/math.js';
+import { createLapPoodle } from './poodle.js';
 
 export function buildSofaCouple(ctx, params) {
   const { renderer, createBeveledBox } = ctx;
@@ -1571,75 +1572,71 @@ export function buildSofaCouple(ctx, params) {
     }
 
     // 5) Cánh tay giữ nguyên độ dày 1.0x, nâng vai theo đúng ΔtorsoH (+0.048 nữ / +0.051 nam)
-    let mugSteamRef = null;
+    let poodleRef = null;
+    let updatePetting = null;
     if (!isMale) {
+      // Bé Toy/Teacup Poodle lông trắng kem ấm cuộn tròn ngủ yên bình trên 2 đùi cô gái (đầu bên trái -X, lưng/đuôi bên phải +X)
+      const poodle = createLapPoodle();
+      poodle.group.position.set(-0.010, 0.222, 0.375);
+      poodle.group.rotation.x = 0.04; // Hơi nghiêng nhẹ theo độ dốc tự nhiên của 2 đùi
+      person.add(poodle.group);
+      poodleRef = poodle;
+      coupleDynamicMats.poodleMainMat = poodle.materials.poodleMainMat;
+      coupleDynamicMats.poodleShadeMat = poodle.materials.poodleShadeMat;
+
+      // 2 tay áo phồng trắng giữ nguyên 100%
       for (const s of [-1, 1]) {
         const puff = new THREE.Mesh(new THREE.SphereGeometry(0.106, 16, 12), warmWhiteMat);
         puff.scale.set(0.96, 1.06, 0.98);
         puff.position.set(s * 0.232, 0.433, 0.015);
         upperBody.add(puff);
-
-        const armCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(s * 0.232, 0.388, 0.025),
-          new THREE.Vector3(s * 0.220, 0.265, 0.11),
-          new THREE.Vector3(s * 0.142, 0.226, 0.22),
-          new THREE.Vector3(s * 0.082, 0.246, 0.275)
-        ]);
-        upperBody.add(new THREE.Mesh(new THREE.TubeGeometry(armCurve, 18, 0.062, 12, false), skinMat));
-        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), skinMat);
-        hand.scale.set(0.94, 0.94, 1.08);
-        hand.position.set(s * 0.076, 0.248, 0.285);
-        upperBody.add(hand);
       }
 
-      // Ly gốm đỏ đất ca cao nóng (#8c4c3f) nâng đồng bộ cùng 2 bàn tay (cách thoáng dưới nơ trái tim ở y = 0.408)
-      const mugGroup = new THREE.Group();
-      mugGroup.position.set(0, 0.256, 0.298);
-      mugGroup.scale.setScalar(1.06);
-      upperBody.add(mugGroup);
-      const wifeMugMat = new THREE.MeshStandardMaterial({
-        color: '#8c4c3f',
-        emissive: '#3a1812',
-        emissiveIntensity: 0.18,
-        roughness: 0.46,
-        metalness: 0.04
-      });
-      mugGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.122, 18), wifeMugMat));
-      const mugH = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.010, 6, 12), wifeMugMat);
-      mugH.position.set(0.068, 0, 0);
-      mugGroup.add(mugH);
-      const cocoaTop = new THREE.Mesh(
-        new THREE.CircleGeometry(0.058, 14),
-        new THREE.MeshStandardMaterial({ color: '#3b1c12', roughness: 0.28 })
-      );
-      cocoaTop.rotation.x = -Math.PI / 2;
-      cocoaTop.position.y = 0.050;
-      mugGroup.add(cocoaTop);
-      const marshMat = new THREE.MeshStandardMaterial({ color: '#efe5d4', roughness: 0.85 });
-      for (const [mx, mz] of [[-0.018, 0.01], [0.018, -0.012], [0.002, 0.022]]) {
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.014, 8), marshMat);
-        m.position.set(mx, 0.056, mz);
-        mugGroup.add(m);
-      }
-      const wifeSteam = new THREE.Group();
-      wifeSteam.position.set(0, 0.070, 0);
-      mugGroup.add(wifeSteam);
-      const wifeSteamMat = new THREE.MeshBasicMaterial({
-        color: '#fff2de',
-        transparent: true,
-        opacity: 0.12,
-        depthWrite: false
-      });
-      for (const sx of [-0.018, 0.018]) {
-        const sc = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(sx, 0, 0),
-          new THREE.Vector3(sx + 0.012, 0.055, 0),
-          new THREE.Vector3(sx - 0.010, 0.11, 0),
-          new THREE.Vector3(sx + 0.008, 0.165, 0)
-        ]);
-        wifeSteam.add(new THREE.Mesh(new THREE.TubeGeometry(sc, 8, 0.0045, 5, false), wifeSteamMat));
-      }
-      mugSteamRef = wifeSteam;
+      // Tay ngoài (bên TRÁI màn hình / local -X / tay phải cô gái): đặt lên vùng đầu–lưng trên bé Poodle và vuốt ve nhẹ qua lại liên tục
+      const petArmPivot = new THREE.Group();
+      petArmPivot.position.set(-0.232, 0.392, 0.025);
+      upperBody.add(petArmPivot);
+
+      const petArmCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.000,  0.000, 0.000),
+        new THREE.Vector3(-0.018, -0.145, 0.130),
+        new THREE.Vector3( 0.072, -0.182, 0.266),
+        new THREE.Vector3( 0.182, -0.176, 0.340)
+      ]);
+      petArmPivot.add(new THREE.Mesh(new THREE.TubeGeometry(petArmCurve, 18, 0.058, 12, false), skinMat));
+      const petHand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 12), skinMat);
+      petHand.scale.set(1.06, 0.80, 1.06);
+      petHand.position.set(0.184, -0.176, 0.342);
+      petArmPivot.add(petHand);
+
+      // Tay trong (bên PHẢI màn hình / local +X / tay trái cô gái): khép gọn tránh bạn nam, đỡ/ôm nhẹ bên hông–mông bé Poodle trên đùi
+      const supportArmPivot = new THREE.Group();
+      supportArmPivot.position.set(0.232, 0.392, 0.025);
+      upperBody.add(supportArmPivot);
+
+      const supportArmCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.000,  0.000, 0.000),
+        new THREE.Vector3(-0.008, -0.152, 0.125),
+        new THREE.Vector3(-0.028, -0.228, 0.258),
+        new THREE.Vector3(-0.048, -0.226, 0.344)
+      ]);
+      supportArmPivot.add(new THREE.Mesh(new THREE.TubeGeometry(supportArmCurve, 18, 0.058, 12, false), skinMat));
+      const supportHand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 12), skinMat);
+      supportHand.scale.set(0.96, 0.86, 1.06);
+      supportHand.position.set(-0.048, -0.226, 0.346);
+      supportArmPivot.add(supportHand);
+
+      // Chuyển động vuốt ve êm sát mặt lông (nâng đồng bộ theo cung lưng + nhịp thở của bé để tuyệt đối không đâm xuyên lông)
+      updatePetting = (elapsedSec, breathLiftY = 0) => {
+        const stroke = Math.sin(elapsedSec * 1.9); // ~3.3s / nhịp vuốt qua lại êm ái
+        petArmPivot.rotation.y = stroke * 0.115;   // Lướt qua lại ~±0.042 dọc vùng lưng trên – gần đầu bé
+        const arcLift = (1.0 - stroke * stroke) * 0.015;
+        petArmPivot.rotation.x = -(arcLift + breathLiftY * 1.15) * 2.1;
+        petArmPivot.rotation.z = stroke * 0.024;
+
+        // Tay trong đỡ êm bên hông (nhịp khẽ đồng bộ hơi thở)
+        supportArmPivot.rotation.x = -breathLiftY * 1.3 + Math.sin(elapsedSec * 1.55) * 0.012;
+      };
     } else {
       // Nam: giữ nguyên độ dày cánh tay 1.0x, nâng vai theo Δ_mTorso = +0.051 và đặt bàn tay phải êm lên mặt trên đùi mới
       const rShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.094, 14, 10), warmWhiteMat);
@@ -1692,7 +1689,8 @@ export function buildSofaCouple(ctx, params) {
       baseHeadX: headGroup.rotation.x,
       baseHeadZ: headGroup.rotation.z,
       eyelids,
-      mugSteam: mugSteamRef,
+      poodle: poodleRef,
+      updatePetting,
       breathPhase: isMale ? 0.0 : 1.85,
       blinkPeriod: isMale ? 4.4 : 3.8,
       blinkElapsed: isMale ? 1.8 : 2.2

@@ -83,10 +83,18 @@ controls.rotateSpeed = 0.62;
 controls.zoomSpeed = 0.72;
 controls.minAzimuthAngle = -Infinity;
 controls.maxAzimuthAngle = Infinity;
+const MAX_UPWARD_POLAR_ANGLE = Math.PI * 0.61;
+const MIN_CAMERA_FLOOR_Y = 0.35;
 controls.minPolarAngle = Math.PI * 0.28;
-controls.maxPolarAngle = Math.PI * 0.50;
+controls.maxPolarAngle = MAX_UPWARD_POLAR_ANGLE;
 controls.minDistance = 5.4;
 controls.maxDistance = nearestWallDistance - 1.1;
+
+function syncSafeOrbitPolarLimit() {
+  const dist = camera.position.distanceTo(controls.target);
+  const safeCos = clamp((MIN_CAMERA_FLOOR_Y - controls.target.y) / Math.max(dist, 0.001), -1, 0);
+  controls.maxPolarAngle = Math.min(MAX_UPWARD_POLAR_ANGLE, Math.acos(safeCos));
+}
 
 function updateCameraFraming(resetPosition = false) {
   const w = window.innerWidth;
@@ -111,11 +119,20 @@ function updateCameraFraming(resetPosition = false) {
   }
 
   camera.updateProjectionMatrix();
+  syncSafeOrbitPolarLimit();
   controls.update();
 }
 updateCameraFraming(true);
 
 const ctx = createAppContext({ CONFIG, renderer, scene, camera, controls });
+controls.addEventListener('change', () => {
+  if (ctx.album?.isAlbumOpen() || ctx.safe?.isSafeLockFocused() || ctx.safe?.hasSafeCameraTransition()) return;
+  syncSafeOrbitPolarLimit();
+  if (camera.position.y < MIN_CAMERA_FLOOR_Y) {
+    camera.position.y = MIN_CAMERA_FLOOR_Y;
+    camera.lookAt(controls.target);
+  }
+});
 const metallicEnvMap = createProceduralEnvMap(ctx);
 ctx.metallicEnvMap = metallicEnvMap;
 
@@ -153,7 +170,7 @@ const BASE_HEMI_INTENSITY = 0.90;
 const BASE_KEY_INTENSITY = 1.10;
 const BASE_WARM_FILL_INTENSITY = 0.54;
 const ceilingPointLight = new THREE.PointLight('#ffebd0', 0, 28, 1.15);
-ceilingPointLight.position.set(0, 7.25, 3.2);
+ceilingPointLight.position.set(0, 5.95, 2.8);
 scene.add(ceilingPointLight);
 
 let ceilingLightOn = false;
@@ -490,7 +507,7 @@ function updateCabinAccents(time) {
   keyDirLight.intensity = BASE_KEY_INTENSITY + ceilingLightBlend * 0.34;
   warmFrontFill.intensity = BASE_WARM_FILL_INTENSITY + ceilingLightBlend * 0.52;
   if (chandelierBulbMat) {
-    chandelierBulbMat.emissiveIntensity = ceilingLightBlend * 0.82;
+    chandelierBulbMat.emissiveIntensity = THREE.MathUtils.lerp(0.08, 0.82, ceilingLightBlend);
   }
   if (coupleDynamicMats) {
     // Tự động hạ emissive bù ấm khi đèn chùm trần BẬT để không bị cháy sáng Bloom, tăng vừa phải khi TẮT để khử sạch ám xanh cực quang
@@ -503,6 +520,12 @@ function updateCabinAccents(time) {
     coupleDynamicMats.bowWineMat.emissiveIntensity = THREE.MathUtils.lerp(0.34, 0.22, ceilingLightBlend);
     coupleDynamicMats.femaleHairMat.emissiveIntensity = THREE.MathUtils.lerp(0.24, 0.12, ceilingLightBlend);
     coupleDynamicMats.femaleHairInnerMat.emissiveIntensity = THREE.MathUtils.lerp(0.20, 0.10, ceilingLightBlend);
+    if (coupleDynamicMats.poodleMainMat) {
+      coupleDynamicMats.poodleMainMat.emissiveIntensity = THREE.MathUtils.lerp(0.42, 0.24, ceilingLightBlend);
+    }
+    if (coupleDynamicMats.poodleShadeMat) {
+      coupleDynamicMats.poodleShadeMat.emissiveIntensity = THREE.MathUtils.lerp(0.36, 0.18, ceilingLightBlend);
+    }
   }
   if (wallSwitchRefs) {
     wallSwitchRefs.ceilingPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, ceilingLightBlend);
@@ -575,9 +598,9 @@ function updateCabinAccents(time) {
           c.eyelids[1].scale.y = 0;
         }
       }
-      if (c.mugSteam) {
-        c.mugSteam.position.y = 0.070 + Math.sin(time * 1.9) * 0.012;
-        c.mugSteam.rotation.y = Math.sin(time * 0.9) * 0.22;
+      const poodleBreathLift = c.poodle ? c.poodle.update(time, dt) : 0;
+      if (c.updatePetting) {
+        c.updatePetting(time, poodleBreathLift);
       }
     }
   }
@@ -895,7 +918,14 @@ function frame() {
   updateGreetingOverlay(time);
   updateCabinAccents(time);
 
-  if (!albumFeature.isAlbumOpen() && !safeFeature.isSafeLockFocused() && !safeFeature.hasSafeCameraTransition()) controls.update();
+  if (!albumFeature.isAlbumOpen() && !safeFeature.isSafeLockFocused() && !safeFeature.hasSafeCameraTransition()) {
+    syncSafeOrbitPolarLimit();
+    controls.update();
+    if (camera.position.y < MIN_CAMERA_FLOOR_Y) {
+      camera.position.y = MIN_CAMERA_FLOOR_Y;
+      camera.lookAt(controls.target);
+    }
+  }
   albumFeature.updateAlbumMotion(performance.now());
   safeFeature.updateDoorMotion(performance.now());
   safeFeature.updateSafeMotion(performance.now());
