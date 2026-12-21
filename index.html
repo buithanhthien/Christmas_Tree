@@ -6119,10 +6119,11 @@
         roughness: 0.74,
         metalness: 0.0
       });
+      const MALE_SKIN_COLOR = '#ddb386';
       const maleSkinMat = new THREE.MeshStandardMaterial({
-        color: '#e8b69b',
-        emissive: '#824630',
-        emissiveIntensity: 0.32,
+        color: MALE_SKIN_COLOR,
+        emissive: '#a04d2a',
+        emissiveIntensity: 0.34,
         roughness: 0.74,
         metalness: 0.0
       });
@@ -6529,85 +6530,73 @@
         color: 0xdad5d3
       });
 
-      // Texture khuôn mặt Nam (giữ nguyên 100%)
-      const createDtiFaceTexture = (isMale) => {
+      // Texture mặt kaomoji "= ω =" + 2 đốm má hồng đào ấm (512x512, nền trong suốt alpha=0) cho maleFaceDecalMesh
+      function createMaleKaomojiFaceTexture() {
+        const W = 512, H = 512;
         const c = document.createElement('canvas');
-        c.width = 512;
-        c.height = 512;
+        c.width = W; c.height = H;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#e5b79f';
-        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.clearRect(0, 0, W, H);
 
-        const cx = 256;
-        const cy = 260;
-        // Nam: giữ nguyên 100% lông mày rậm nam tính, mắt sâu gọn, nụ cười nam tính
-        ctx.strokeStyle = '#241c18';
-        ctx.lineWidth = 9.5;
-        ctx.lineCap = 'round';
-        for (const s of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(cx + s * 20, cy - 40);
-          ctx.quadraticCurveTo(cx + s * 54, cy - 48, cx + s * 86, cy - 38);
-          ctx.stroke();
-        }
-        for (const s of [-1, 1]) {
-          const ex = cx + s * 46;
-          const ey = cy - 12;
-          ctx.fillStyle = '#f3eee9';
-          ctx.beginPath();
-          ctx.ellipse(ex, ey, 21, 11.5, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#2b2420';
-          ctx.beginPath();
-          ctx.arc(ex, ey, 10.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#141110';
-          ctx.beginPath();
-          ctx.arc(ex, ey, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(ex - 4, ey - 3, 2.8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#211916';
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.moveTo(ex - 21, ey);
-          ctx.quadraticCurveTo(ex, ey - 13, ex + 21, ey);
-          ctx.stroke();
-        }
-        // Sống mũi & nụ cười nam tính gọn
-        ctx.strokeStyle = 'rgba(130, 82, 64, 0.34)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(cx - 6, cy + 20);
-        ctx.quadraticCurveTo(cx, cy + 26, cx + 6, cy + 20);
-        ctx.stroke();
+        // 2 cặp gạch ngang "=" (mắt kaomoji)
+        const drawEqEye = (cx, cy) => {
+          const barW = 84, barH = 19, gap = 28;
+          ctx.fillStyle = '#09090b';
+          ctx.fillRect(cx - barW / 2, cy - gap / 2 - barH, barW, barH);
+          ctx.fillRect(cx - barW / 2, cy + gap / 2, barW, barH);
+        };
+        drawEqEye(142, 222);
+        drawEqEye(370, 222);
 
-        ctx.strokeStyle = '#8b4f45';
-        ctx.lineWidth = 4.8;
+        // 2 đốm má hồng bầu dục (sắc đào ấm mềm để nổi tự nhiên trên da bánh mật)
+        const drawBlush = (bx, by) => {
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.scale(1, 0.5);
+          const g = ctx.createRadialGradient(0, 0, 12, 0, 0, 34);
+          g.addColorStop(0.0, 'rgba(232, 144, 132, 0.78)');
+          g.addColorStop(0.65, 'rgba(232, 144, 132, 0.62)');
+          g.addColorStop(1.0, 'rgba(232, 144, 132, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, 34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+        drawBlush(116, 304);
+        drawBlush(396, 304);
+
+        // Miệng "ω" thu gọn ~75%, nét bo tròn mượt
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 15;
         ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(cx - 22, cy + 50);
-        ctx.quadraticCurveTo(cx, cy + 60, cx + 22, cy + 50);
+        ctx.moveTo(198, 346);
+        ctx.bezierCurveTo(190, 408, 254, 416, 256, 370);
+        ctx.bezierCurveTo(258, 416, 322, 408, 314, 346);
         ctx.stroke();
 
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        tex.needsUpdate = true;
         return tex;
-      };
+      }
 
-      const maleHeadMat = new THREE.MeshStandardMaterial({
-        map: createDtiFaceTexture(true),
-        emissive: '#703d2a',
-        emissiveIntensity: 0.26,
-        roughness: 0.72,
-        metalness: 0.0
+      const maleFaceDecalMat = new THREE.MeshBasicMaterial({
+        map: createMaleKaomojiFaceTexture(),
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+        color: 0xf4f0ee
       });
 
       // Lưu tham chiếu vật liệu để tự động bù màu ấm khi tắt/bật đèn chùm trần (chống ám xanh cực quang & tránh cháy Bloom)
       coupleDynamicMats = {
         femaleSkinMat,
+        maleSkinMat,
         warmWhiteMat,
         sageMat,
         bootKnitMat,
@@ -6966,26 +6955,40 @@
 
           // Tạm tắt mí mắt chớp của nhân vật nữ (visible = false) để tránh lệch vị trí che mắt gốc
         } else {
-          // Nam: giữ nguyên 100% phom đầu & mí mắt cũ
-          const headGeo = new THREE.SphereGeometry(0.195, 28, 22);
-          const headMesh = new THREE.Mesh(headGeo, maleHeadMat);
+          // Nam: giữ nguyên phom đầu (0.96, 1.12, 0.98), dùng chung maleSkinMat đồng bộ cổ/tay + gắn maleFaceDecalMesh kaomoji "= ω =", ẩn mí chớp cũ
+          const mHeadR = 0.195;
+          const mSx = 0.96, mSy = 1.12, mSz = 0.98;
+          const headGeo = new THREE.SphereGeometry(mHeadR, 28, 22);
+          const headMesh = new THREE.Mesh(headGeo, maleSkinMat);
           headMesh.rotation.y = -Math.PI / 2;
-          headMesh.scale.set(0.96, 1.12, 0.98);
+          headMesh.scale.set(mSx, mSy, mSz);
           headGroup.add(headMesh);
 
-          const lidGeo = new THREE.SphereGeometry(0.197, 12, 8, -0.26, 0.52, 1.38, 0.24);
-          for (const s of [-1, 1]) {
-            const lidPivot = new THREE.Group();
-            lidPivot.position.set(s * 0.056, 0.032, 0.008);
-            const lidMesh = new THREE.Mesh(lidGeo, skinMat);
-            lidMesh.rotation.y = -Math.PI / 2 + s * 0.24;
-            lidMesh.scale.set(0.96, 1.12, 0.98);
-            lidPivot.add(lidMesh);
-            lidPivot.scale.y = 0;
-            lidPivot.visible = false;
-            headGroup.add(lidPivot);
-            eyelids.push(lidPivot);
+          // Tấm mặt cong maleFaceDecalMesh bám khít mặt trước (+Z) của đầu nam, đẩy nhô +0.010 theo pháp tuyến (tỷ lệ 1:1 khớp canvas 512x512)
+          const mFaceW = 0.244;
+          const mFaceH = 0.244;
+          const mFaceCenterY = -0.020;
+          const mFaceGeo = new THREE.PlaneGeometry(mFaceW, mFaceH, 22, 18);
+          const mfp = mFaceGeo.attributes.position;
+          const mRx = mHeadR * mSx, mRy = mHeadR * mSy, mRz = mHeadR * mSz;
+          for (let i = 0; i < mfp.count; i++) {
+            const vx = mfp.getX(i);
+            const vy = mfp.getY(i) + mFaceCenterY;
+            const elev = Math.asin(THREE.MathUtils.clamp(vy / mRy, -0.92, 0.92));
+            const cosE = Math.max(0.25, Math.cos(elev));
+            const azim = Math.asin(THREE.MathUtils.clamp(vx / (mRx * cosE), -0.88, 0.88));
+            const sx = Math.sin(azim) * cosE * mRx;
+            const sy = Math.sin(elev) * mRy;
+            const sz = Math.cos(azim) * cosE * mRz;
+            const norm = new THREE.Vector3(sx / (mRx * mRx), sy / (mRy * mRy), sz / (mRz * mRz)).normalize();
+            mfp.setXYZ(i, sx + norm.x * 0.010, sy + norm.y * 0.010, sz + norm.z * 0.010);
           }
+          mFaceGeo.computeVertexNormals();
+          const maleFaceDecalMesh = new THREE.Mesh(mFaceGeo, maleFaceDecalMat);
+          maleFaceDecalMesh.renderOrder = 2;
+          headGroup.add(maleFaceDecalMesh);
+
+          // Ẩn mí mắt chớp cũ của nhân vật nam (mắt kaomoji "=" không chớp)
         }
 
         // 4) Tóc chi tiết mượt (Nữ: giữ nguyên họ màu nâu sẫm hiện tại, mái rẽ thoáng mềm có độ phồng chân tóc, lớp backSheet kín sau cổ/vai & 17 lọn sóng chữ S so le nhiều tầng; Nam: giữ nguyên)
@@ -11253,31 +11256,6 @@
       baseScale: 1.0,
       delay: CONFIG.starAppearTime,
       duration: CONFIG.starGrowDuration,
-      ease: (t) => easeOutBack(t, 1.6)
-    });
-
-    // =========================================================================
-    // 4A. Tuyết rơi chậm ngoài cửa sổ kính & Bụi sáng ấm cực nhẹ trong phòng
-    // =========================================================================
-    const totalSnowCount = CONFIG.outdoorSnowCount + CONFIG.snowCount;
-    const snowGeo = new THREE.BufferGeometry();
-    const snowPositions = new Float32Array(totalSnowCount * 3);
-    const snowSizes = new Float32Array(totalSnowCount);
-    const snowOpacities = new Float32Array(totalSnowCount);
-    const snowTints = new Float32Array(totalSnowCount);
-    const snowMeta = [];
-
-    const OUTDOOR_SNOW_BOX = {
-      halfW: 3.6,
-      minY: 0.5,
-      maxY: 8.2,
-      minZ: CONFIG.livingRoom.frontWallZ - 1.5,
-      maxZ: CONFIG.livingRoom.frontWallZ - 0.15
-    };
-    const INDOOR_DUST_BOUNDS = {
-      minX: -9.4,
-      maxX: 9.4,
-      minY: 0.1,
       maxY: 7.5,
       minZ: -6.4,
       maxZ: 11.8
@@ -11758,6 +11736,7 @@
       if (coupleDynamicMats) {
         // Tự động hạ emissive bù ấm khi đèn chùm trần BẬT để không bị cháy sáng Bloom, tăng vừa phải khi TẮT để khử sạch ám xanh cực quang
         coupleDynamicMats.femaleSkinMat.emissiveIntensity = THREE.MathUtils.lerp(0.36, 0.22, ceilingLightBlend);
+        coupleDynamicMats.maleSkinMat.emissiveIntensity = THREE.MathUtils.lerp(0.34, 0.18, ceilingLightBlend);
         coupleDynamicMats.warmWhiteMat.emissiveIntensity = THREE.MathUtils.lerp(0.38, 0.20, ceilingLightBlend);
         const sageEm = THREE.MathUtils.lerp(0.26, 0.12, ceilingLightBlend);
         coupleDynamicMats.sageMat.emissiveIntensity = sageEm;
