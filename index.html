@@ -996,6 +996,25 @@
     starPointLight.position.set(0, CONFIG.treeHeight + 0.3, 0);
     scene.add(starPointLight);
 
+    const BASE_HEMI_INTENSITY = 0.90;
+    const BASE_KEY_INTENSITY = 1.10;
+    const BASE_WARM_FILL_INTENSITY = 0.54;
+    const ceilingPointLight = new THREE.PointLight('#ffebd0', 0, 28, 1.15);
+    ceilingPointLight.position.set(0, 7.25, 3.2);
+    scene.add(ceilingPointLight);
+
+    let ceilingLightOn = false;
+    let floorLampOn = true;
+    let ceilingLightBlend = 0;
+    let floorLampBlend = 1;
+    let lastCabinAccentTime = 0;
+    let chandelierBulbMat = null;
+    let sofaLampRefs = null;
+    let wallSwitchRefs = null;
+    let switchPointerDown = null;
+    const switchRaycaster = new THREE.Raycaster();
+    const switchPointer = new THREE.Vector2();
+
     let fireplaceLight = null;
     let firePlane = null;
     let fireplaceFlames = [];
@@ -4732,41 +4751,253 @@
       cabinRoom.add(thresholdGlow);
       doorLightDecal = thresholdGlow;
 
-      const sconceZ = SIDE_DOOR.centerZ - SIDE_DOOR.width * 0.5 - 0.43;
-      const sconceWood = new THREE.MeshStandardMaterial({
-        color: '#3b2416',
-        emissive: '#241308',
+      // --- Bảng công tắc điện đôi (không chấm LED) + Bảng móc chìa khóa đôi bằng gỗ óc chó & đồng thau xỉn ---
+      const switchWallX = SIDE_DOOR.wallX - 0.025; // Áp khít tường phải (9.775), hướng -X vào phòng
+      const doorFrameRightZ = SIDE_DOOR.centerZ + SIDE_DOOR.width * 0.5 + 0.17; // 5.41
+      const entryWalnutMat = new THREE.MeshStandardMaterial({
+        map: furnitureTextures.woodTexture,
+        color: '#6b4428',
+        emissive: '#29170b',
+        emissiveIntensity: 0.22,
+        roughness: 0.78,
+        metalness: 0.04
+      });
+      const entryBrassMat = new THREE.MeshStandardMaterial({
+        color: '#9b7c48',
+        emissive: '#2a1d0b',
+        emissiveIntensity: 0.18,
+        roughness: 0.42,
+        metalness: 0.78
+      });
+      const rockerMat = new THREE.MeshStandardMaterial({
+        color: '#d4c3a7',
+        emissive: '#3b3022',
+        emissiveIntensity: 0.20,
+        roughness: 0.62,
+        metalness: 0.08
+      });
+      const rockerHitboxMat = new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+
+      // A) Bảng công tắc đôi đặt sát mép phải cửa vòm (z = 5.72, y = 1.74 — tầm tay tự nhiên, trên phào ngang 1.48)
+      const switchGroup = new THREE.Group();
+      switchGroup.position.set(switchWallX, 1.74, doorFrameRightZ + 0.31);
+      cabinRoom.add(switchGroup);
+
+      const switchPlate = new THREE.Mesh(createBeveledBox(0.032, 0.27, 0.23, 0.008), entryWalnutMat);
+      switchPlate.position.x = -0.016;
+      switchGroup.add(switchPlate);
+
+      // Viền khung đồng mảnh & 4 vít đồng 4 góc
+      const bezelTop = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.010, 0.186), entryBrassMat);
+      bezelTop.position.set(-0.030, 0.098, 0);
+      switchGroup.add(bezelTop);
+      const bezelBot = bezelTop.clone();
+      bezelBot.position.y = -0.098;
+      switchGroup.add(bezelBot);
+      for (const sz of [-0.088, 0.088]) {
+        const bezelSide = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.206, 0.010), entryBrassMat);
+        bezelSide.position.set(-0.030, 0, sz);
+        switchGroup.add(bezelSide);
+      }
+      for (const sy of [-0.112, 0.112]) {
+        for (const sz of [-0.092, 0.092]) {
+          const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.008, 8), entryBrassMat);
+          screw.rotation.z = Math.PI / 2;
+          screw.position.set(-0.033, sy, sz);
+          switchGroup.add(screw);
+        }
+      }
+      // Khe ngăn giữa 2 nút công tắc
+      const centerDivider = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.18, 0.008), entryWalnutMat);
+      centerDivider.position.set(-0.030, 0, 0);
+      switchGroup.add(centerDivider);
+
+      // 2 nút công tắc bập bênh (trái -Z = Nút 1 Đèn chùm trần, phải +Z = Nút 2 Đèn sàn sofa), KHÔNG chấm LED
+      const buildRocker = (zOff, initialOn, switchId) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(-0.034, 0, zOff);
+        pivot.rotation.z = initialOn ? 0.24 : -0.24;
+        const paddle = new THREE.Mesh(createBeveledBox(0.024, 0.132, 0.066, 0.006), rockerMat);
+        paddle.position.x = -0.006;
+        pivot.add(paddle);
+        switchGroup.add(pivot);
+
+        // Hitbox tàng hình nới rộng nhẹ giúp dễ bấm cả khi ở xa trên PC & mobile
+        const hitbox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.145), rockerHitboxMat);
+        hitbox.position.set(-0.05, 0, zOff * 1.45);
+        hitbox.userData.switchId = switchId;
+        switchGroup.add(hitbox);
+        return { pivot, hitbox };
+      };
+      const rockerCeiling = buildRocker(-0.044, ceilingLightOn, 'ceiling');
+      const rockerFloor = buildRocker(0.044, floorLampOn, 'floor');
+      wallSwitchRefs = {
+        ceilingPivot: rockerCeiling.pivot,
+        floorPivot: rockerFloor.pivot,
+        hitboxes: [rockerCeiling.hitbox, rockerFloor.hitbox]
+      };
+
+      // B) Bảng móc chìa khóa gỗ óc chó (đặt gọn nhỉnh sang phải & cao hơn công tắc một chút, tách thoáng cây treo đồ)
+      const keyBoardGroup = new THREE.Group();
+      keyBoardGroup.position.set(switchWallX, 1.94, doorFrameRightZ + 0.84); // z = 6.25
+      cabinRoom.add(keyBoardGroup);
+
+      const keyBoard = new THREE.Mesh(createBeveledBox(0.028, 0.21, 0.42, 0.010), entryWalnutMat);
+      keyBoard.position.x = -0.014;
+      keyBoardGroup.add(keyBoard);
+      const keyLedge = new THREE.Mesh(createBeveledBox(0.056, 0.022, 0.44, 0.006), entryWalnutMat);
+      keyLedge.position.set(-0.028, 0.098, 0);
+      keyBoardGroup.add(keyLedge);
+      const keyTrimStrip = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.36), entryBrassMat);
+      keyTrimStrip.position.set(-0.030, 0.048, 0);
+      keyBoardGroup.add(keyTrimStrip);
+
+      const keyBrightBrassMat = new THREE.MeshStandardMaterial({
+        color: '#d4b878',
+        emissive: '#352810',
         emissiveIntensity: 0.16,
+        roughness: 0.36,
+        metalness: 0.80
+      });
+      const keySteelMat = new THREE.MeshStandardMaterial({
+        color: '#cfd5dc',
+        emissive: '#22262b',
+        emissiveIntensity: 0.14,
+        roughness: 0.34,
+        metalness: 0.82
+      });
+      const keyCarFobMat = new THREE.MeshStandardMaterial({
+        color: '#232326',
+        emissive: '#0e0e10',
+        emissiveIntensity: 0.10,
+        roughness: 0.72,
+        metalness: 0.12
+      });
+      const keyStorageMat = new THREE.MeshStandardMaterial({
+        color: '#4e5259',
+        emissive: '#181a1e',
+        emissiveIntensity: 0.14,
+        roughness: 0.46,
+        metalness: 0.74
+      });
+      const tagBurgundyMat = new THREE.MeshStandardMaterial({
+        color: '#7a252d',
+        emissive: '#301013',
+        emissiveIntensity: 0.22,
+        roughness: 0.84
+      });
+      const tagCreamMat = new THREE.MeshStandardMaterial({
+        color: '#d4be9e',
+        emissive: '#3a2d1f',
+        emissiveIntensity: 0.22,
         roughness: 0.86
       });
-      const sconcePlate = new THREE.Mesh(createBeveledBox(0.10, 0.30, 0.22, 0.018), sconceWood);
-      sconcePlate.position.set(SIDE_DOOR.wallX - 0.12, 2.42, sconceZ);
-      cabinRoom.add(sconcePlate);
-      const sconceArm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.20, 10), doorBrass);
-      sconceArm.rotation.z = Math.PI / 2;
-      sconceArm.position.set(SIDE_DOOR.wallX - 0.25, 2.43, sconceZ);
-      cabinRoom.add(sconceArm);
-      const sconceBulbMaterial = new THREE.MeshStandardMaterial({
-        color: '#bd8750',
-        emissive: '#ffb85a',
-        emissiveIntensity: 0.16,
-        roughness: 0.78
-      });
-      const sconceBulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), sconceBulbMaterial);
-      sconceBulb.position.set(SIDE_DOOR.wallX - 0.34, 2.48, sconceZ);
-      cabinRoom.add(sconceBulb);
-      const sconceGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: furnitureTextures.warmGlow,
-        color: '#ffb85a',
-        transparent: true,
-        opacity: 0.18,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false
-      }));
-      sconceGlow.position.set(SIDE_DOOR.wallX - 0.35, 2.49, sconceZ);
-      sconceGlow.scale.set(0.72, 0.86, 1);
-      cabinRoom.add(sconceGlow);
+
+      const buildHouseKey = () => {
+        const g = new THREE.Group();
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.005, 6), keyBrightBrassMat);
+        head.rotation.z = Math.PI / 2;
+        head.position.y = -0.020;
+        g.add(head);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.068, 0.010), keyBrightBrassMat);
+        blade.position.set(0, -0.068, 0);
+        g.add(blade);
+        for (const ty of [-0.056, -0.072, -0.088]) {
+          const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.007, 0.006), keyBrightBrassMat);
+          tooth.position.set(0, ty, 0.007);
+          g.add(tooth);
+        }
+        return g;
+      };
+      const buildCarKey = () => {
+        const g = new THREE.Group();
+        // Đầu bọc nhựa đen nhám dạng key fob bo tròn + lưỡi thép bạc mảnh
+        const fob = new THREE.Mesh(createBeveledBox(0.014, 0.052, 0.032, 0.007), keyCarFobMat);
+        fob.position.y = -0.030;
+        g.add(fob);
+        const btn = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.010, 0.014), keyStorageMat);
+        btn.position.set(0, -0.026, 0);
+        g.add(btn);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.064, 0.009), keySteelMat);
+        blade.position.set(0, -0.084, 0);
+        g.add(blade);
+        return g;
+      };
+      const buildStorageKey = () => {
+        const g = new THREE.Group();
+        // Chìa khóa kho: dài hơn & dày to hơn rõ rệt, thép xám tối, vòng cổ điển lớn & răng ổ khóa nặng
+        const bow = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.006, 8, 16), keyStorageMat);
+        bow.rotation.y = Math.PI / 2;
+        bow.position.y = -0.026;
+        g.add(bow);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.118, 8), keyStorageMat);
+        shaft.position.y = -0.104;
+        g.add(shaft);
+        const bit = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.032, 0.024), keyStorageMat);
+        bit.position.set(0, -0.145, 0.014);
+        g.add(bit);
+        const notch = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.009, 0.012), keyStorageMat);
+        notch.position.set(0, -0.128, 0.012);
+        g.add(notch);
+        return g;
+      };
+      const buildLeatherTag = (mat) => {
+        const g = new THREE.Group();
+        const tag = new THREE.Mesh(createBeveledBox(0.009, 0.084, 0.034, 0.008), mat);
+        tag.position.y = -0.048;
+        g.add(tag);
+        const grommet = new THREE.Mesh(new THREE.TorusGeometry(0.007, 0.0022, 6, 12), entryBrassMat);
+        grommet.rotation.y = Math.PI / 2;
+        grommet.position.y = -0.016;
+        g.add(grommet);
+        return g;
+      };
+
+      const mountKeychain = (zOff, tagMat, hasStorageKey) => {
+        // Móc đồng thau chữ J bắt khít bảng gỗ
+        const hookBack = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.008, 10), entryBrassMat);
+        hookBack.rotation.z = Math.PI / 2;
+        hookBack.position.set(-0.030, -0.028, zOff);
+        keyBoardGroup.add(hookBack);
+        const jCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.030, -0.028, zOff),
+          new THREE.Vector3(-0.056, -0.030, zOff),
+          new THREE.Vector3(-0.068, -0.022, zOff),
+          new THREE.Vector3(-0.064, -0.006, zOff)
+        ]);
+        keyBoardGroup.add(new THREE.Mesh(new THREE.TubeGeometry(jCurve, 12, 0.005, 6, false), entryBrassMat));
+
+        // Khoen tròn đồng thau móc xuyên khít vào móc chữ J
+        const ringOrigin = new THREE.Group();
+        ringOrigin.position.set(-0.060, -0.046, zOff);
+        keyBoardGroup.add(ringOrigin);
+        const keyRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0042, 8, 18), entryBrassMat);
+        keyRing.rotation.y = Math.PI / 2;
+        ringOrigin.add(keyRing);
+
+        const items = [
+          { mesh: buildLeatherTag(tagMat), x: -0.016, rotX: -0.24 },
+          { mesh: buildHouseKey(), x: -0.004, rotX: -0.04 },
+          { mesh: buildCarKey(), x: 0.007, rotX: 0.16 }
+        ];
+        if (hasStorageKey) {
+          items.push({ mesh: buildStorageKey(), x: 0.016, rotX: 0.34 });
+        }
+        items.forEach((it) => {
+          it.mesh.position.set(it.x, -0.018, 0);
+          it.mesh.rotation.x = it.rotX;
+          ringOrigin.add(it.mesh);
+        });
+      };
+      // Chùm trái (-Z): thẻ đỏ đô + 3 chìa (nhà + xe + kho lớn dày)
+      mountKeychain(-0.105, tagBurgundyMat, true);
+      // Chùm phải (+Z): thẻ kem be + 2 chìa (nhà + xe, KHÔNG có chìa kho)
+      mountKeychain(0.105, tagCreamMat, false);
 
       // --- Góc treo đồ đôi vợ chồng cạnh cửa vòm (cây treo đứng + đồ đôi + thảm chùi chân + 2 đôi ủng) ---
       const floorY = 0;
@@ -5724,25 +5955,76 @@
       );
       safeHandlePivot.add(safeHandleSparkles);
 
+      // --- Đèn chùm vòng đồng thau xỉn cổ điển (Ring / Wagon Wheel) treo gọn cao sát trần, 8 bóng thủy tinh mờ ---
       const chandelier = new THREE.Group();
-      chandelier.position.set(0, 6.52, 3.2);
+      chandelier.position.set(0, 7.62, 3.2); // Gọn cao sát trần (8.50), thoáng hẳn trên đỉnh ngôi sao cây thông
       cabinRoom.add(chandelier);
-      addMesh(chandelier, new THREE.CylinderGeometry(0.035, 0.04, 1.56, 8), iron, 0, 0.82, 0);
-      addMesh(chandelier, new THREE.TorusGeometry(0.70, 0.055, 8, 32), iron, 0, 0, 0);
-      addMesh(chandelier, new THREE.TorusGeometry(0.38, 0.045, 8, 24), iron, 0, -0.12, 0);
-      for (let i = 0; i < 5; i++) {
-        const angle = (i / 5) * Math.PI * 2;
-        const x = Math.cos(angle) * 0.67;
-        const z = Math.sin(angle) * 0.67;
-        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.64, 8), iron);
-        arm.position.set(x * 0.5, 0.05, z * 0.5);
-        arm.rotation.z = Math.PI / 2;
-        arm.rotation.y = angle;
-        chandelier.add(arm);
-        addMesh(chandelier, new THREE.CylinderGeometry(0.065, 0.07, 0.34, 10), creamFabric, x, 0.30, z);
-        addMesh(chandelier, new THREE.SphereGeometry(0.065, 8, 8), goldEmissive, x, 0.52, z);
+
+      const chandelierBrassMat = new THREE.MeshStandardMaterial({
+        color: '#9b7b48',
+        emissive: '#2c1f0c',
+        emissiveIntensity: 0.20,
+        roughness: 0.42,
+        metalness: 0.80
+      });
+      chandelierBulbMat = new THREE.MeshStandardMaterial({
+        color: '#ded7ca',
+        emissive: '#ffe0a8',
+        emissiveIntensity: 0.0, // Mặc định TẮT khi mở trang
+        roughness: 0.38,
+        metalness: 0.04
+      });
+
+      // Đế ốp trần tiện gờ (canopy áp khít ceilingY = 8.50 -> local y = 0.88) + ty treo ngắn + khớp chia trung tâm
+      const canopy = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 0.075, 20), chandelierBrassMat);
+      canopy.position.y = 0.842;
+      chandelier.add(canopy);
+      const downrod = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.66, 12), chandelierBrassMat);
+      downrod.position.y = 0.50;
+      chandelier.add(downrod);
+      const hub = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 12), chandelierBrassMat);
+      hub.scale.set(1.0, 0.82, 1.0);
+      hub.position.y = 0.16;
+      chandelier.add(hub);
+      const hubFinial = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), chandelierBrassMat);
+      hubFinial.position.y = 0.055;
+      chandelier.add(hubFinial);
+
+      // Vòng đồng thau chính (Ring / Wagon Wheel) + vòng mảnh đồng tâm trang trí
+      const ringRadius = 0.88;
+      const mainRing = new THREE.Mesh(new THREE.TorusGeometry(ringRadius, 0.032, 12, 48), chandelierBrassMat);
+      mainRing.rotation.x = Math.PI / 2;
+      chandelier.add(mainRing);
+      const innerAccentRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.015, 8, 32), chandelierBrassMat);
+      innerAccentRing.rotation.x = Math.PI / 2;
+      innerAccentRing.position.y = 0.05;
+      chandelier.add(innerAccentRing);
+
+      // 6 thanh nan đồng mảnh tỏa từ khớp chia trung tâm đỡ vòng chính
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const spokeCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(Math.cos(a) * 0.06, 0.16, Math.sin(a) * 0.06),
+          new THREE.Vector3(Math.cos(a) * 0.45, 0.07, Math.sin(a) * 0.45),
+          new THREE.Vector3(Math.cos(a) * ringRadius, 0.0, Math.sin(a) * ringRadius)
+        ]);
+        chandelier.add(new THREE.Mesh(new THREE.TubeGeometry(spokeCurve, 12, 0.014, 8, false), chandelierBrassMat));
       }
-      addMesh(chandelier, new THREE.SphereGeometry(0.13, 12, 10), goldEmissive, 0, -0.10, 0);
+
+      // 8 bóng đèn điện thủy tinh mờ (frosted glass globes) trên đui đồng thau ngắn hướng lên
+      const socketGeo = new THREE.CylinderGeometry(0.034, 0.028, 0.075, 12);
+      const globeGeo = new THREE.SphereGeometry(0.088, 14, 12);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const bx = Math.cos(a) * ringRadius;
+        const bz = Math.sin(a) * ringRadius;
+        const socket = new THREE.Mesh(socketGeo, chandelierBrassMat);
+        socket.position.set(bx, 0.058, bz);
+        chandelier.add(socket);
+        const globe = new THREE.Mesh(globeGeo, chandelierBulbMat);
+        globe.position.set(bx, 0.148, bz);
+        chandelier.add(globe);
+      }
     }
 
     createLivingRoomFurniture();
@@ -6273,17 +6555,38 @@
         cabinRoom.add(lamp);
         addCylinder(lamp, 0.32, 0.37, 0.12, wood, [0, 0.06, 0], 24);
         addCylinder(lamp, 0.04, 0.055, 2.10, cabinMaterials.iron, [0, 1.16, 0], 12);
-        const shade = new THREE.Mesh(lampShadeGeometry, cabinMaterials.shade);
+        // Clone riêng material của cây đèn sàn cạnh sofa để Nút 2 tắt/bật không làm tối vật thể khác
+        const shadeMat = cabinMaterials.shade.clone();
+        const bulbMat = cabinMaterials.gold.clone();
+        const glowSpriteMat = lampGlowSpriteMaterial.clone();
+        const shade = new THREE.Mesh(lampShadeGeometry, shadeMat);
         shade.position.set(0, 2.48, 0);
         lamp.add(shade);
-        addCylinder(lamp, 0.10, 0.10, 0.18, cabinMaterials.gold, [0, 2.26, 0], 12);
-        const bulbGlow = new THREE.Sprite(lampGlowSpriteMaterial);
+        addCylinder(lamp, 0.10, 0.10, 0.18, bulbMat, [0, 2.26, 0], 12);
+        const bulbGlow = new THREE.Sprite(glowSpriteMat);
         bulbGlow.position.set(0, 2.38, 0.02);
         bulbGlow.scale.set(0.92, 0.92, 1);
         lamp.add(bulbGlow);
         addContactShadow(cabinRoom, x, z, 1.25, 1.25);
-        addWarmFloorGlow(cabinRoom, x, z, 1.8, 1.8);
-        addWarmWallGlow(cabinRoom, [-9.66, 2.20, z], [1.9, 2.5], Math.PI / 2);
+        const floorGlow = addWarmFloorGlow(cabinRoom, x, z, 1.8, 1.8);
+        floorGlow.material = floorGlow.material.clone();
+        const wallGlow = addWarmWallGlow(cabinRoom, [-9.66, 2.20, z], [1.9, 2.5], Math.PI / 2);
+        wallGlow.material = wallGlow.material.clone();
+        sofaLampRefs = {
+          shadeMat,
+          bulbMat,
+          bulbGlow,
+          glowSpriteMat,
+          floorGlow,
+          wallGlow,
+          baseShadeColor: shadeMat.color.clone(),
+          offShadeColor: new THREE.Color('#8e7f6b'),
+          baseShadeEmissive: shadeMat.emissiveIntensity,
+          baseBulbEmissive: bulbMat.emissiveIntensity,
+          baseGlowOp: glowSpriteMat.opacity,
+          baseFloorOp: floorGlow.material.opacity,
+          baseWallOp: wallGlow.material.opacity
+        };
         return lamp;
       };
       addLamp(-5.45, 9.40);
@@ -10376,7 +10679,99 @@
       }
     }
 
+    function playSwitchClickSound(isOn) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      try {
+        const ctx = musicAudioContext || letterAudioContext || new AudioContextClass();
+        if (!musicAudioContext && !letterAudioContext) letterAudioContext = ctx;
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        // Filtered short noise burst (~28ms) cho tiếng "tách" cơ học công tắc điện
+        const dur = 0.032;
+        const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) {
+          const env = Math.exp(-(i / ch.length) * 9.5);
+          ch[i] = (Math.random() * 2 - 1) * env;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(isOn ? 2350 : 1850, now);
+        bp.Q.setValueAtTime(2.6, now);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(bp);
+        bp.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+
+        // Xung trầm ngắn (~20ms) tạo lực nảy nút bập bênh
+        const osc = ctx.createOscillator();
+        const oGain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isOn ? 210 : 165, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.022);
+        oGain.gain.setValueAtTime(0.18, now);
+        oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.024);
+        osc.connect(oGain);
+        oGain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.026);
+      } catch {}
+    }
+
+    function toggleWallSwitch(switchId) {
+      if (switchId === 'ceiling') {
+        ceilingLightOn = !ceilingLightOn;
+        playSwitchClickSound(ceilingLightOn);
+      } else if (switchId === 'floor') {
+        floorLampOn = !floorLampOn;
+        playSwitchClickSound(floorLampOn);
+      }
+    }
+
+    function setSwitchRay(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      switchPointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      switchPointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      switchRaycaster.setFromCamera(switchPointer, camera);
+    }
+
     function updateCabinAccents(time) {
+      const dt = lastCabinAccentTime ? Math.min(0.05, Math.max(0.001, time - lastCabinAccentTime)) : 0.016;
+      lastCabinAccentTime = time;
+      const lightLerp = Math.min(1, dt * 8.5);
+      ceilingLightBlend += ((ceilingLightOn ? 1 : 0) - ceilingLightBlend) * lightLerp;
+      floorLampBlend += ((floorLampOn ? 1 : 0) - floorLampBlend) * lightLerp;
+
+      // Chuyển mượt sáng cả phòng kiểu đèn sinh hoạt thật khi bật công tắc Nút 1
+      ceilingPointLight.intensity = ceilingLightBlend * 2.75;
+      hemiLight.intensity = BASE_HEMI_INTENSITY + ceilingLightBlend * 0.62;
+      keyDirLight.intensity = BASE_KEY_INTENSITY + ceilingLightBlend * 0.34;
+      warmFrontFill.intensity = BASE_WARM_FILL_INTENSITY + ceilingLightBlend * 0.52;
+      if (chandelierBulbMat) {
+        chandelierBulbMat.emissiveIntensity = ceilingLightBlend * 0.82;
+      }
+      if (wallSwitchRefs) {
+        wallSwitchRefs.ceilingPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, ceilingLightBlend);
+        wallSwitchRefs.floorPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, floorLampBlend);
+      }
+      if (sofaLampRefs) {
+        sofaLampRefs.shadeMat.color.copy(sofaLampRefs.offShadeColor).lerp(sofaLampRefs.baseShadeColor, floorLampBlend);
+        sofaLampRefs.shadeMat.emissiveIntensity = sofaLampRefs.baseShadeEmissive * floorLampBlend;
+        sofaLampRefs.bulbMat.emissiveIntensity = sofaLampRefs.baseBulbEmissive * floorLampBlend;
+        sofaLampRefs.glowSpriteMat.opacity = sofaLampRefs.baseGlowOp * floorLampBlend;
+        sofaLampRefs.bulbGlow.visible = floorLampBlend > 0.01;
+        sofaLampRefs.floorGlow.material.opacity = sofaLampRefs.baseFloorOp * floorLampBlend;
+        sofaLampRefs.floorGlow.visible = floorLampBlend > 0.01;
+        sofaLampRefs.wallGlow.material.opacity = sofaLampRefs.baseWallOp * floorLampBlend;
+        sofaLampRefs.wallGlow.visible = floorLampBlend > 0.01;
+      }
+
       if (fireplaceLight) {
         fireplaceLight.intensity = 0.92 + 0.10 * Math.sin(time * 4.1) + 0.06 * Math.sin(time * 8.7);
       }
@@ -11146,6 +11541,7 @@
       albumPointerDown = { x: event.clientX, y: event.clientY };
       doorPointerDown = albumIsOpen ? null : { x: event.clientX, y: event.clientY };
       safePointerDown = albumIsOpen ? null : { x: event.clientX, y: event.clientY };
+      switchPointerDown = (albumIsOpen || letterIsOpen || safeLockFocused) ? null : { x: event.clientX, y: event.clientY };
       renderer.domElement.style.cursor = '';
     });
 
@@ -11193,6 +11589,23 @@
                 CONFIG.livingRoom.safe.bottomItem === 'album') {
               beginAlbumOpen();
             }
+            return;
+          }
+        }
+      }
+      if (switchPointerDown) {
+        const swStart = switchPointerDown;
+        switchPointerDown = null;
+        const swDist = Math.hypot(event.clientX - swStart.x, event.clientY - swStart.y);
+        if (!albumIsOpen && !letterIsOpen && !safeLockFocused && wallSwitchRefs && swDist < 6 &&
+            !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+          setSwitchRay(event);
+          const swHit = switchRaycaster.intersectObjects(wallSwitchRefs.hitboxes, false)[0];
+          if (swHit && swHit.object.userData.switchId) {
+            doorPointerDown = null;
+            albumPointerDown = null;
+            safePointerDown = null;
+            toggleWallSwitch(swHit.object.userData.switchId);
             return;
           }
         }
@@ -11256,6 +11669,7 @@
       albumPointerDown = null;
       doorPointerDown = null;
       safePointerDown = null;
+      switchPointerDown = null;
       safeRingDrag = null;
       activeDragRing = -1;
       if (renderer.domElement.hasPointerCapture(event.pointerId)) {
@@ -11280,19 +11694,21 @@
         return;
       }
       if (letterIsOpen || albumIsOpen || albumPointerDown ||
-          doorPointerDown || safePointerDown || event.buttons !== 0) {
+          doorPointerDown || safePointerDown || switchPointerDown || event.buttons !== 0) {
         renderer.domElement.style.cursor = '';
         return;
       }
       setAlbumRay(event);
       setDoorRay(event);
       setSafeRay(event);
+      setSwitchRay(event);
       const safeHits = safeRaycaster.intersectObjects(getSafeClickableObjects(), false);
       const overSafe = safeHits.length > 0;
       const overAlbum = safeState.doorOpen && !safeState.doorTransition && albumClosedHitbox &&
         albumRaycaster.intersectObject(albumClosedHitbox, false).length > 0;
       const overDoor = doorHitbox && doorRaycaster.intersectObject(doorHitbox, false).length > 0;
-      renderer.domElement.style.cursor = overSafe || overAlbum || overDoor ? 'pointer' : '';
+      const overSwitch = wallSwitchRefs && switchRaycaster.intersectObjects(wallSwitchRefs.hitboxes, false).length > 0;
+      renderer.domElement.style.cursor = overSafe || overAlbum || overDoor || overSwitch ? 'pointer' : '';
     });
 
     document.getElementById('album-prev').addEventListener('click', () => turnAlbumPage(-1));
