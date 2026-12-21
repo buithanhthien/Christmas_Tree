@@ -6155,12 +6155,104 @@
         roughness: 0.70,
         metalness: 0.06
       });
+      // Texture tóc nam Textured Crop / Modern Caesar nâu espresso đậm (sợi thẳng chải đổ về trước, KHÔNG xoăn)
+      const maleHairTexCanvas = document.createElement('canvas');
+      maleHairTexCanvas.width = 512;
+      maleHairTexCanvas.height = 512;
+      const mhCtx = maleHairTexCanvas.getContext('2d');
+      mhCtx.fillStyle = '#4a3528';
+      mhCtx.fillRect(0, 0, 512, 512);
+      const mhRng = createSeededRandom(6143);
+      for (let i = 0; i < 1600; i++) {
+        const sx = mhRng() * 512;
+        const sy = mhRng() * 512;
+        const len = 28 + mhRng() * 58;
+        const pick = mhRng();
+        mhCtx.strokeStyle = pick > 0.64
+          ? 'rgba(112, 84, 64, 0.58)'   // highlight nâu hạt dẻ ấm dịu
+          : pick > 0.28
+            ? 'rgba(89, 64, 48, 0.52)'  // nâu espresso ấm
+            : 'rgba(46, 32, 24, 0.62)'; // bóng rãnh tối
+        mhCtx.lineWidth = 1.4 + mhRng() * 2.2;
+        mhCtx.beginPath();
+        mhCtx.moveTo(sx, sy);
+        mhCtx.lineTo(sx + (mhRng() - 0.5) * 6, sy + len);
+        mhCtx.stroke();
+      }
+      const maleHairTex = new THREE.CanvasTexture(maleHairTexCanvas);
+      maleHairTex.colorSpace = THREE.SRGBColorSpace;
+      maleHairTex.wrapS = THREE.RepeatWrapping;
+      maleHairTex.wrapT = THREE.RepeatWrapping;
+      maleHairTex.repeat.set(2, 2);
+
       const maleHairMat = new THREE.MeshStandardMaterial({
-        color: '#211c19',
-        emissive: '#0d0a08',
-        emissiveIntensity: 0.10,
-        roughness: 0.76,
-        metalness: 0.04
+        map: maleHairTex,
+        color: '#ffffff',
+        emissive: '#281a11',
+        emissiveIntensity: 0.20,
+        roughness: 0.80,
+        metalness: 0.0
+      });
+
+      // Texture RGBA cho lớp skin fade cao-vừa ôm sát hộp sọ (thái dương + quanh tai + sau gáy tan mượt vào da)
+      const fadeCanvas = document.createElement('canvas');
+      fadeCanvas.width = 512;
+      fadeCanvas.height = 512;
+      const fCtx = fadeCanvas.getContext('2d');
+      fCtx.clearRect(0, 0, 512, 512);
+      const fRng = createSeededRandom(7781);
+      // UV SphereGeometry xoay -PI/2: mặt trước tại u = 0.5 (x = 256), hai bên tai u ≈ 0.25 & 0.75, sau gáy u ≈ 0/1
+      // Vẽ lớp nền fade theo từng cột X để bo góc mai sắc nét (temple line-up) & fade mượt quanh tai + gáy
+      for (let x = 0; x < 512; x++) {
+        const u = x / 512;
+        const distFromFront = Math.abs(u - 0.5); // 0 = chính giữa trán, 0.25 = hai bên tai, 0.5 = chính giữa gáy
+        let fadeStartY, fadeEndY;
+        if (distFromFront < 0.145) {
+          // Vùng trán phía trước: dừng cao gọn trên lông mày (không che mặt)
+          fadeStartY = 128;
+          fadeEndY = 148;
+        } else if (distFromFront < 0.185) {
+          // Đường bo góc mai trước (temple line-up sắc gọn)
+          const t = (distFromFront - 0.145) / 0.040;
+          fadeStartY = 128 + t * 54;
+          fadeEndY = 152 + t * 88;
+        } else if (distFromFront < 0.30) {
+          // Hai bên hông / quanh tai: high-mid skin fade
+          fadeStartY = 182;
+          fadeEndY = 266;
+        } else {
+          // Sau gáy: fade thấp mềm mượt xuống gáy
+          const t = Math.min(1, (distFromFront - 0.30) / 0.15);
+          fadeStartY = 182 + t * 52;
+          fadeEndY = 266 + t * 76;
+        }
+        const grad = fCtx.createLinearGradient(x, 0, x, fadeEndY);
+        grad.addColorStop(0.0, 'rgba(74, 53, 40, 1.0)');
+        grad.addColorStop(Math.min(0.92, fadeStartY / fadeEndY), 'rgba(76, 55, 42, 0.96)');
+        grad.addColorStop(Math.min(0.97, (fadeStartY + (fadeEndY - fadeStartY) * 0.45) / fadeEndY), 'rgba(84, 62, 48, 0.46)');
+        grad.addColorStop(1.0, 'rgba(84, 62, 48, 0.0)');
+        fCtx.fillStyle = grad;
+        fCtx.fillRect(x, 0, 1, fadeEndY);
+      }
+      // Chấm stubble fade cực mịn vùng chuyển tiếp (tạo chất cắt barber)
+      for (let i = 0; i < 2400; i++) {
+        const sx = fRng() * 512;
+        const u = sx / 512;
+        if (Math.abs(u - 0.5) < 0.145) continue;
+        const sy = 155 + fRng() * 145;
+        fCtx.fillStyle = fRng() > 0.45 ? 'rgba(72, 52, 39, 0.28)' : 'rgba(112, 84, 64, 0.18)';
+        fCtx.fillRect(sx, sy, 2, 2);
+      }
+      const maleSkinFadeTex = new THREE.CanvasTexture(fadeCanvas);
+      maleSkinFadeTex.colorSpace = THREE.SRGBColorSpace;
+      const maleSkinFadeMat = new THREE.MeshStandardMaterial({
+        map: maleSkinFadeTex,
+        transparent: true,
+        depthWrite: false,
+        emissive: '#24170f',
+        emissiveIntensity: 0.18,
+        roughness: 0.84,
+        metalness: 0.0
       });
       const soleBlackMat = new THREE.MeshStandardMaterial({
         color: SOLE_BLACK,
@@ -6658,29 +6750,41 @@
           bootsToAlign.push(boot);
         }
 
-        // Chân váy ngắn xếp ly xòe xanh rêu đậm cho Nữ (phủ mềm tự nhiên qua đùi, không bị đùi xuyên)
+        // Chân váy xếp ly xòe xanh rêu đậm cho Nữ — kéo dài gần tới đầu gối (cách gối ~2–3 cm), ôm đùi ngồi không xuyên
         if (!isMale) {
           const waistBand = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.165, 0.075, 22), mossClothMat);
           waistBand.scale.set(1.12, 1, 0.88);
           waistBand.position.set(0, 0.22, -0.02);
           person.add(waistBand);
 
-          const skirtSegs = 36;
-          const skirtRings = 10;
+          const skirtSegs = 64;
+          const skirtRings = 16;
+          const targetFrontZ = Math.max(0.42, kneeZ - 0.075); // Dừng gọn cách đầu gối ~2–3 cm, vẫn lộ gối & cẳng chân trần
           const sPos = [];
           const sIdx = [];
           for (let r = 0; r <= skirtRings; r++) {
             const v = r / skirtRings;
             for (let k = 0; k <= skirtSegs; k++) {
               const a = (k / skirtSegs) * Math.PI * 2;
-              const pleat = Math.sin(a * 16) * 0.016 * v;
-              const frontFactor = Math.max(0, Math.cos(a)); // a=0 là hướng +Z (phía trước đùi)
-              const radX = (0.162 + v * 0.145 + pleat) * 1.05;
-              const radZ = 0.145 + v * (0.14 + frontFactor * 0.26) + pleat;
-              const sx = Math.sin(a) * radX;
-              const sz = Math.cos(a) * radZ - 0.02;
-              // Phủ mềm qua mặt trên đùi phía trước để không xuyên rách váy
-              const sy = 0.205 - v * (0.21 - frontFactor * 0.165) + Math.pow(frontFactor, 1.5) * v * 0.05;
+              const cosA = Math.cos(a);
+              const sinA = Math.sin(a);
+              const frontFactor = Math.max(0, cosA);   // a=0 là hướng +Z (phía trước đùi)
+              const sideFactor = Math.abs(sinA);
+              const pleat = Math.sin(a * 20) * 0.017 * Math.pow(v, 0.75);
+
+              // Bề ngang xòe mềm phủ kín 2 hông đùi, phía trước trải dài dọc theo mặt trên đùi gần tới đầu gối
+              const radX = 0.168 + v * (0.125 + 0.035 * frontFactor) + pleat;
+              const frontZ = 0.13 + v * (targetFrontZ - 0.13);
+              const backZ = -0.155 - v * 0.035;
+              const sx = sinA * radX;
+              const sz = (cosA >= 0 ? cosA * frontZ : cosA * (-backZ)) + cosA * pleat * 0.65 - 0.015;
+
+              // Uốn cong ôm mặt trên đùi phía trước (cao hơn mặt đùi ~0.022 tránh xuyên nếp) & rủ nhẹ ở gấu trước; hai bên/sau nằm êm trên mặt đệm
+              const frontCurveY = 0.222 - v * 0.026 - Math.pow(Math.max(0, (v - 0.72) / 0.28), 1.6) * 0.032;
+              const sideBackY = 0.205 - v * 0.182; // v=1 -> y ≈ 0.023 (êm trên seatTopY, không chìm xuyên nệm)
+              const sy = sideBackY + Math.pow(frontFactor, 1.35) * (frontCurveY - sideBackY)
+                + pleat * 0.32 * frontFactor
+                + sideFactor * 0.008 * v;
               sPos.push(sx, sy, sz);
             }
           }
@@ -6696,6 +6800,20 @@
           skirtGeo.setIndex(sIdx);
           skirtGeo.computeVertexNormals();
           person.add(new THREE.Mesh(skirtGeo, mossClothMat));
+
+          // Lớp lót tối kín bên trong gấu váy để nhìn góc thấp/nghiêng không thấy rỗng xuyên thấu
+          const skirtLiningMat = new THREE.MeshStandardMaterial({
+            color: '#0e2012',
+            roughness: 0.96,
+            metalness: 0,
+            side: THREE.DoubleSide
+          });
+          const liningGeo = new THREE.CylinderGeometry(0.155, 0.24, 0.14, 24, 1, false);
+          liningGeo.scale(1.06, 1.0, 1.45);
+          const liningMesh = new THREE.Mesh(liningGeo, skirtLiningMat);
+          liningMesh.position.set(0, 0.095, 0.14);
+          liningMesh.rotation.x = 0.22;
+          person.add(liningMesh);
         } else {
           // Thắt lưng đen mờ gọn cho quần âu Nam
           const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.195, 0.052, 22), soleBlackMat);
@@ -6899,34 +7017,71 @@
             ], 0.058);
           }
         } else {
-          const mHairCrown = new THREE.Mesh(
-            new THREE.SphereGeometry(0.204, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.34),
+          // Kiểu tóc Nam mới: Textured Crop / Modern Caesar tóc thẳng nâu espresso đậm + High-Mid Skin Fade (KHÔNG xoăn, KHÔNG râu)
+          // 1) Lớp skin fade ôm sát toàn bộ đỉnh, thái dương, quanh tai & sau gáy (lấp kín 100% lỗi hở thái dương)
+          const skinFadeCap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.198, 28, 22),
+            maleSkinFadeMat
+          );
+          skinFadeCap.rotation.y = -Math.PI / 2;
+          skinFadeCap.scale.set(0.975, 1.132, 0.995);
+          headGroup.add(skinFadeCap);
+
+          // 2) Lớp đỉnh đầu ngắn thẳng ôm mượt liền mạch vào đường fade cao (chải đổ về trước, không tạo bậc nắp)
+          const cropCrown = new THREE.Mesh(
+            new THREE.SphereGeometry(0.200, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.42),
             maleHairMat
           );
-          mHairCrown.scale.set(1.00, 1.11, 1.03);
-          mHairCrown.position.set(0, 0.042, -0.022);
-          mHairCrown.rotation.x = -0.20;
-          headGroup.add(mHairCrown);
-          const mHairBack = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 12), maleHairMat);
-          mHairBack.scale.set(1.0, 0.96, 0.65);
-          mHairBack.position.set(0, -0.02, -0.105);
-          headGroup.add(mHairBack);
-          // 6 lọn tóc mái nam tỉa gọn phồng tự nhiên trên trán (không che mắt)
-          const mLocks = [
-            [-0.13, 0.16, 0.10, -0.16, 0.08, 0.13],
-            [-0.08, 0.20, 0.12, -0.10, 0.145, 0.175],
-            [-0.02, 0.22, 0.12, -0.03, 0.155, 0.186],
-            [0.04, 0.22, 0.12, 0.05, 0.155, 0.184],
-            [0.10, 0.19, 0.11, 0.12, 0.135, 0.170],
-            [0.14, 0.15, 0.10, 0.16, 0.07, 0.128]
+          cropCrown.scale.set(1.005, 1.135, 1.025);
+          cropCrown.position.set(0, 0.020, -0.004);
+          cropCrown.rotation.x = -0.06;
+          headGroup.add(cropCrown);
+
+          // 3) Các cụm lọn tóc thẳng ngắn tỉa lớp dẹt mượt (textured forward-combed tufts, không xoăn, không cục khối)
+          const cropTopTufts = [
+            [-0.10, 0.214, -0.045, 0.078, 0.026, 0.12, 0.24, 0.16],
+            [-0.03, 0.225, -0.055, 0.084, 0.028, 0.13, 0.22, 0.05],
+            [0.04, 0.225, -0.045, 0.082, 0.026, 0.13, 0.22, -0.06],
+            [0.10, 0.212, -0.035, 0.076, 0.026, 0.12, 0.25, -0.16],
+            [-0.125, 0.186, 0.028, 0.068, 0.024, 0.11, 0.36, 0.24],
+            [-0.05, 0.210, 0.042, 0.080, 0.026, 0.12, 0.34, 0.06],
+            [0.02, 0.212, 0.046, 0.080, 0.026, 0.12, 0.34, -0.04],
+            [0.09, 0.202, 0.036, 0.074, 0.025, 0.11, 0.36, -0.18],
+            [0.128, 0.184, 0.024, 0.066, 0.024, 0.10, 0.38, -0.26],
+            [-0.08, 0.196, -0.108, 0.082, 0.026, 0.11, -0.20, 0.14],
+            [0.00, 0.202, -0.116, 0.088, 0.028, 0.11, -0.24, 0.00],
+            [0.08, 0.196, -0.108, 0.082, 0.026, 0.11, -0.20, -0.14]
           ];
-          mLocks.forEach(([x0, y0, z0, x1, y1, z1]) => {
-            const lc = new THREE.CatmullRomCurve3([
-              new THREE.Vector3(x0 * 0.7, y0 + 0.03, z0 - 0.05),
-              new THREE.Vector3(x0, y0, z0),
-              new THREE.Vector3(x1, y1, z1)
-            ]);
-            headGroup.add(new THREE.Mesh(new THREE.TubeGeometry(lc, 10, 0.034, 7, false), maleHairMat));
+          cropTopTufts.forEach(([x, y, z, w, h, d, rx, rz]) => {
+            const tuft = new THREE.Mesh(createBeveledBox(w, h, d, 0.010), maleHairMat);
+            tuft.position.set(x, y, z);
+            tuft.rotation.set(rx, 0, rz);
+            headGroup.add(tuft);
+          });
+
+          // 4) Phần mái ngang tỉa lởm chởm (choppy straight Caesar fringe) ôm cong sát trán ngay trên lông mày
+          const fringeSpecs = [
+            { a: -0.70, len: 0.068, w: 0.034, yTop: 0.150 },
+            { a: -0.54, len: 0.078, w: 0.036, yTop: 0.164 },
+            { a: -0.38, len: 0.088, w: 0.038, yTop: 0.174 },
+            { a: -0.22, len: 0.072, w: 0.036, yTop: 0.178 },
+            { a: -0.07, len: 0.090, w: 0.038, yTop: 0.181 },
+            { a:  0.08, len: 0.074, w: 0.036, yTop: 0.180 },
+            { a:  0.23, len: 0.088, w: 0.038, yTop: 0.177 },
+            { a:  0.39, len: 0.073, w: 0.036, yTop: 0.171 },
+            { a:  0.55, len: 0.080, w: 0.036, yTop: 0.162 },
+            { a:  0.70, len: 0.066, w: 0.034, yTop: 0.148 }
+          ];
+          fringeSpecs.forEach((f, idx) => {
+            const rad = 0.184;
+            const fx = Math.sin(f.a) * rad * 0.96;
+            const fz = Math.cos(f.a) * rad * 0.98 + 0.004;
+            const lock = new THREE.Mesh(createBeveledBox(f.w, f.len, 0.020, 0.007), maleHairMat);
+            lock.position.set(fx, f.yTop - f.len * 0.42, fz);
+            lock.rotation.y = f.a;
+            lock.rotation.x = -0.34; // Ôm sát độ cong trán, không chìa ngang lơ lửng
+            lock.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.05;
+            headGroup.add(lock);
           });
         }
 
