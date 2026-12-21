@@ -11256,6 +11256,31 @@
       baseScale: 1.0,
       delay: CONFIG.starAppearTime,
       duration: CONFIG.starGrowDuration,
+      ease: (t) => easeOutBack(t, 1.6)
+    });
+
+    // =========================================================================
+    // 4A. Tuyết rơi chậm ngoài cửa sổ kính & Bụi sáng ấm cực nhẹ trong phòng
+    // =========================================================================
+    const totalSnowCount = CONFIG.outdoorSnowCount + CONFIG.snowCount;
+    const snowGeo = new THREE.BufferGeometry();
+    const snowPositions = new Float32Array(totalSnowCount * 3);
+    const snowSizes = new Float32Array(totalSnowCount);
+    const snowOpacities = new Float32Array(totalSnowCount);
+    const snowTints = new Float32Array(totalSnowCount);
+    const snowMeta = [];
+
+    const OUTDOOR_SNOW_BOX = {
+      halfW: 3.6,
+      minY: 0.5,
+      maxY: 8.2,
+      minZ: CONFIG.livingRoom.frontWallZ - 1.5,
+      maxZ: CONFIG.livingRoom.frontWallZ - 0.15
+    };
+    const INDOOR_DUST_BOUNDS = {
+      minX: -9.4,
+      maxX: 9.4,
+      minY: 0.1,
       maxY: 7.5,
       minZ: -6.4,
       maxZ: 11.8
