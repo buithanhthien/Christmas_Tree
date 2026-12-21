@@ -27,15 +27,15 @@ Christmas_Tree/
     │   ├── room.js             # Sàn gỗ, thảm tròn, phòng khách 360°, cửa sổ vòm, cực quang, rèm, vòng hoa
     │   ├── furniture.js        # Lò sưởi, kệ sách, góc cửa vòm, đèn chùm, công tắc đôi, két sắt 2 tầng
     │   ├── seatingAndCouple.js # Sofa, gối, chăn, ghế đơn, đèn sàn, bàn trà, cuộn thư
-    │   ├── couple.js           # 2 nhân vật vợ chồng trên sofa (tách riêng để dễ chỉnh tóc/mặt/da)
+    │   ├── couple.js           # 2 nhân vật vợ chồng trên sofa (chứa FEMALE_FACE_DATA_URL)
     │   ├── gifts.js            # 9 hộp quà 3D quanh gốc cây & trải thảm tròn
-    │   ├── tree.js             # [Đợt 3] Thân cây, tán lá InstancedMesh, dây đèn, quả châu, sao đỉnh
-    │   └── atmosphere.js       # [Đợt 3] Tuyết ngoài trời, bụi sáng trong phòng, bokeh
+    │   ├── tree.js             # Thân cây, tán lá InstancedMesh, dây đèn, vệt sao chổi, quả châu, sao đỉnh
+    │   └── atmosphere.js       # Tuyết ngoài trời, bụi sáng trong phòng, bokeh
     ├── features/
-    │   ├── vaultCrypto.js      # [Đợt 3] Giải mã AES-GCM + PBKDF2, quản lý phiên bộ nhớ
-    │   ├── album.js            # [Đợt 3] Sách 3D Album 2026, lật trang & hiệu ứng 2 nhịp
-    │   ├── safeAndDoor.js      # [Đợt 3] Két sắt 2 tầng, khóa 3 vòng lăn, cửa vòm
-    │   └── letter.js           # [Đợt 3] Popup lá thư & âm thanh giấy
+    │   ├── vaultCrypto.js      # Giải mã AES-256-GCM + PBKDF2 từ ./vault/ (giữ nguyên đường dẫn tương đối theo document.baseURI)
+    │   ├── album.js            # Sách 3D Album 2026, lật trang, nền tối 3D, gộp trang kết & hiệu ứng 2 nhịp
+    │   ├── safeAndDoor.js      # Két sắt 2 tầng, khóa 3 vòng lăn tự do 2 chiều, cửa vòm & xử lý pointer/wheel/Escape
+    │   └── letter.js           # Popup lá thư & âm thanh giấy mở/đóng thư
     ├── audio/
     │   └── music.js            # [Đợt 4] Nhạc nền Jingle Bells & hiệu ứng chuông Web Audio
     └── main.js                 # [Đợt 4] Điều phối khởi tạo, post-processing Bloom & vòng lặp frame()
@@ -48,14 +48,24 @@ index.html
   └── main / inline module
         ├── ./src/config.js
         ├── ./src/context.js
-        ├── ./src/utils/math.js      --> ./src/config.js, three
+        ├── ./src/utils/math.js            --> ./src/config.js, three
         ├── ./src/scene/envMap.js          --> ./src/config.js, ./src/utils/math.js, three
         ├── ./src/scene/room.js            --> ./src/config.js, ./src/utils/math.js, three
         ├── ./src/scene/furniture.js       --> ./src/config.js, ./src/utils/math.js, three
         ├── ./src/scene/seatingAndCouple.js--> ./src/scene/couple.js, ./src/config.js, ./src/utils/math.js, three
         ├── ./src/scene/gifts.js           --> ./src/config.js, ./src/utils/math.js, three
-        └── (các module Đợt 3–4 nhận ctx từ main)
+        ├── ./src/scene/tree.js            --> ./src/config.js, ./src/utils/math.js, three, BufferGeometryUtils
+        ├── ./src/scene/atmosphere.js      --> ./src/config.js, ./src/utils/math.js, three
+        ├── ./src/features/letter.js       --> nhận ctx (gọi ctx.vault lúc mở thư)
+        ├── ./src/features/vaultCrypto.js  --> nhận ctx (đọc ./vault/ qua document.baseURI, gọi ctx.album / ctx.safe)
+        ├── ./src/features/album.js        --> ./src/config.js, ./src/utils/math.js, three, nhận ctx
+        ├── ./src/features/safeAndDoor.js  --> ./src/config.js, ./src/utils/math.js, three, nhận ctx
+        └── (Đợt 4: audio/music.js & main.js)
 ```
+
+### Quy tắc đường dẫn `./vault/`
+- Trong `src/features/vaultCrypto.js`, `VAULT_DIR = './vault/'` và `vaultUrl(name)` luôn dùng `new URL(VAULT_DIR + name, document.baseURI).href`.
+- **Tuyệt đối không** đổi sang `/vault/` (dấu `/` đầu) vì ứng dụng chạy tại subpath `/Christmas_Tree/` trên GitHub Pages.
 
 ## 4. Lộ trình thực hiện theo đợt (An toàn — kiểm chứng từng đợt)
 - **Đợt 0 (Hoàn tất):** Kiểm tra Git sạch, tạo nhánh `refactor/tach-module`, khảo sát ranh giới code và viết `ARCHITECTURE.md`.
@@ -65,5 +75,5 @@ index.html
   3. `src/utils/math.js`
   4. `src/scene/envMap.js` + `src/context.js`
 - **Đợt 2 (Hoàn tất):** Tách bối cảnh phòng khách (`room.js`, `furniture.js`, `seatingAndCouple.js`, `couple.js`, `gifts.js`) + thêm favicon SVG nội tuyến hết lỗi 404 `/favicon.ico`.
-- **Đợt 3 (Chờ duyệt):** Tách cây thông & bầu khí quyển (`tree.js`, `atmosphere.js`) và nhóm tương tác (`vaultCrypto.js`, `album.js`, `safeAndDoor.js`, `letter.js`).
+- **Đợt 3 (Hoàn tất — chờ kiểm tra thủ công két sắt/Album/thư):** Tách cây thông & bầu khí quyển (`tree.js`, `atmosphere.js`) và nhóm tương tác (`vaultCrypto.js`, `album.js`, `safeAndDoor.js`, `letter.js`).
 - **Đợt 4 (Chờ duyệt):** Tách `audio/music.js` và đưa phần điều phối chính ra `src/main.js` (thu gọn `index.html` còn ~100 dòng HTML sạch).
