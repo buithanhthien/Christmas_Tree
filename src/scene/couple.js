@@ -54,6 +54,101 @@ export function buildSofaCouple(ctx, params) {
     metalness: 0.02,
     side: THREE.DoubleSide
   });
+  // Vật liệu len đỏ đô #722F37 trơn có vân dệt nổi nhẹ (ribbed/knit) riêng cho khăn quàng cổ nam
+  const createMaleScarfWoolTextures = () => {
+    const size = 256;
+    const colorCanvas = document.createElement('canvas');
+    colorCanvas.width = size;
+    colorCanvas.height = size;
+    const cCtx = colorCanvas.getContext('2d');
+    const bumpCanvas = document.createElement('canvas');
+    bumpCanvas.width = size;
+    bumpCanvas.height = size;
+    const bCtx = bumpCanvas.getContext('2d');
+
+    cCtx.fillStyle = '#efe9ea';
+    cCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+
+    // Gân len đan dọc (ribbed) kết hợp mũi đan chữ V mịn
+    const colW = 8;
+    const rowH = 8;
+    for (let x = 0; x < size; x += colW) {
+      // Độ sâu rãnh giữa các cột gân len
+      const colGrad = bCtx.createLinearGradient(x, 0, x + colW, 0);
+      colGrad.addColorStop(0.0, '#464646');
+      colGrad.addColorStop(0.28, '#bcbcbc');
+      colGrad.addColorStop(0.5, '#dcdcdc');
+      colGrad.addColorStop(0.72, '#bcbcbc');
+      colGrad.addColorStop(1.0, '#464646');
+      bCtx.fillStyle = colGrad;
+      bCtx.fillRect(x, 0, colW, size);
+
+      // Chênh sắc độ cực nhẹ trong cùng tông để nhìn xa vẫn đỏ đô trơn, nhìn gần rõ thớ len
+      const cGrad = cCtx.createLinearGradient(x, 0, x + colW, 0);
+      cGrad.addColorStop(0.0, '#d8cdd0');
+      cGrad.addColorStop(0.5, '#f6f2f3');
+      cGrad.addColorStop(1.0, '#d8cdd0');
+      cCtx.fillStyle = cGrad;
+      cCtx.fillRect(x, 0, colW, size);
+
+      // Mũi len chữ V lặp dọc theo từng cột
+      for (let y = 0; y < size; y += rowH) {
+        bCtx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+        bCtx.lineWidth = 1.4;
+        bCtx.beginPath();
+        bCtx.moveTo(x + 1.4, y + 1.4);
+        bCtx.lineTo(x + colW * 0.5, y + rowH - 1.5);
+        bCtx.lineTo(x + colW - 1.4, y + 1.4);
+        bCtx.stroke();
+
+        bCtx.strokeStyle = 'rgba(40, 40, 40, 0.28)';
+        bCtx.lineWidth = 1.0;
+        bCtx.beginPath();
+        bCtx.moveTo(x + 1.4, y + rowH * 0.5);
+        bCtx.lineTo(x + colW * 0.5, y + rowH);
+        bCtx.lineTo(x + colW - 1.4, y + rowH * 0.5);
+        bCtx.stroke();
+      }
+    }
+
+    // Hạt xơ len mềm rất nhỏ (seeded RNG để giữ 100% deterministic)
+    const wRng = createSeededRandom(9427);
+    for (let i = 0; i < 1100; i++) {
+      const fx = wRng() * size;
+      const fy = wRng() * size;
+      const bright = wRng() > 0.5;
+      bCtx.fillStyle = bright ? 'rgba(255,255,255,0.12)' : 'rgba(20,20,20,0.12)';
+      bCtx.fillRect(fx, fy, 1.5, 2.2);
+      cCtx.fillStyle = bright ? 'rgba(255,255,255,0.06)' : 'rgba(45,15,20,0.06)';
+      cCtx.fillRect(fx, fy, 1.5, 2.0);
+    }
+
+    const colorTex = new THREE.CanvasTexture(colorCanvas);
+    colorTex.colorSpace = THREE.SRGBColorSpace;
+    colorTex.wrapS = THREE.RepeatWrapping;
+    colorTex.wrapT = THREE.RepeatWrapping;
+    colorTex.repeat.set(3, 5);
+
+    const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+    bumpTex.wrapS = THREE.RepeatWrapping;
+    bumpTex.wrapT = THREE.RepeatWrapping;
+    bumpTex.repeat.set(3, 5);
+
+    return { colorTex, bumpTex };
+  };
+  const { colorTex: maleScarfColorTex, bumpTex: maleScarfBumpTex } = createMaleScarfWoolTextures();
+  const maleScarfMat = new THREE.MeshStandardMaterial({
+    color: BOW_WINE,
+    map: maleScarfColorTex,
+    bumpMap: maleScarfBumpTex,
+    bumpScale: 0.012,
+    emissive: '#5a1622',
+    emissiveIntensity: 0.28,
+    roughness: 0.88,
+    metalness: 0.0
+  });
   const mossClothMat = new THREE.MeshStandardMaterial({
     color: MOSS_GREEN,
     emissive: '#0c1b10',
@@ -758,33 +853,228 @@ export function buildSofaCouple(ctx, params) {
       placket.position.set(0, 0.60, 0.162);
       upperBody.add(placket);
 
-      // Nơ cổ nhỏ gọn màu #722F37 + biểu tượng nhỏ #722F37 trên ngực trái đồng bộ áo nữ
-      const mBow = new THREE.Group();
-      mBow.position.set(0, 0.725, 0.118);
-      for (const s of [-1, 1]) {
-        const wing = new THREE.Mesh(createBeveledBox(0.052, 0.034, 0.014, 0.006), bowWineMat);
-        wing.position.x = s * 0.032;
-        wing.rotation.z = s * 0.12;
-        mBow.add(wing);
-      }
-      const mKnot = new THREE.Mesh(createBeveledBox(0.022, 0.024, 0.018, 0.005), bowWineMat);
-      mBow.add(mKnot);
-      upperBody.add(mBow);
+      // Khăn len quàng cổ mùa đông màu đỏ đô #722F37 (1 vòng gọn sát cổ + nút vắt + 2 vạt ngắn bo phẳng không tua rua)
+      // (Đã gỡ bỏ hoàn toàn nơ cổ cũ và họa tiết ngực áo nam)
+      const scarfGroup = new THREE.Group();
 
-      // Biểu tượng nơ/huy hiệu mini sắc nét màu #722F37 trên ngực trái đồng bộ áo nữ
-      const mEmblem = new THREE.Group();
-      mEmblem.position.set(-0.105, 0.565, 0.168);
-      for (const s of [-1, 1]) {
-        const mw = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), bowWineMat);
-        mw.scale.set(1.30, 0.72, 0.32);
-        mw.position.x = s * 0.018;
-        mw.rotation.z = s * 0.12;
-        mEmblem.add(mw);
-      }
-      const mMid = new THREE.Mesh(createBeveledBox(0.012, 0.012, 0.009, 0.003), bowWineMat);
-      mMid.position.z = 0.002;
-      mEmblem.add(mMid);
-      upperBody.add(mEmblem);
+      // Hàm nội suy mặt trước thân áo nam mTorso (+Z) để 2 vạt khăn uốn ôm ngực, không bị áo đâm xuyên hay Z-fighting
+      const evalMaleChestFrontZ = (yVal, xVal = 0) => {
+        const yClamped = THREE.MathUtils.clamp(yVal, 0.18, 0.76);
+        let r = 0.205;
+        if (yClamped <= 0.42) {
+          r = THREE.MathUtils.lerp(0.162, 0.205, (yClamped - 0.18) / (0.42 - 0.18));
+        } else if (yClamped <= 0.62) {
+          r = THREE.MathUtils.lerp(0.205, 0.232, (yClamped - 0.42) / (0.62 - 0.42));
+        } else if (yClamped <= 0.72) {
+          r = THREE.MathUtils.lerp(0.232, 0.195, (yClamped - 0.62) / (0.72 - 0.62));
+        } else {
+          r = THREE.MathUtils.lerp(0.195, 0.082, (yClamped - 0.72) / (0.76 - 0.72));
+        }
+        const rx = r * 1.18;
+        const rz = r * 0.76;
+        const nx = THREE.MathUtils.clamp(xVal / Math.max(rx, 0.001), -0.92, 0.92);
+        const torsoZ = rz * Math.sqrt(Math.max(0.05, 1 - nx * nx));
+        // Tính cả độ nhô nhẹ của nẹp nút áo (placket ở |x| <= 0.022, y ∈ [0.50, 0.70], mặt trước z ≈ 0.168)
+        const placketZ = (yClamped >= 0.49 && yClamped <= 0.71 && Math.abs(xVal) < 0.026) ? 0.169 : 0;
+        return Math.max(torsoZ, placketZ);
+      };
+
+      // A. Vòng khăn quấn cổ 1 vòng dày dặn, hơi bất đối xứng tự nhiên, ôm kín viền cổ áo và thấp gọn dưới cằm
+      const buildNeckWrapRing = (yBase, rx, rz, radW, radH, foldAmp, segU = 44, segV = 16) => {
+        const pos = [];
+        const uvs = [];
+        const idx = [];
+        for (let iu = 0; iu <= segU; iu++) {
+          const tu = iu / segU;
+          const theta = tu * Math.PI * 2; // 0 = trước ngực (+Z), PI = sau gáy (-Z)
+          const sinT = Math.sin(theta);
+          const cosT = Math.cos(theta);
+          // Bất đối xứng mềm tự nhiên: phía trước hơi trũng xuống hõm cổ, phía sau ôm cao hơn chút
+          const organicY = yBase - 0.008 * cosT + 0.003 * Math.sin(theta * 2.0 + 0.6);
+          const organicR = 1.0 + foldAmp * Math.sin(theta * 3.0 - 0.4) + (foldAmp * 0.6) * Math.cos(theta * 5.0);
+          const cx = sinT * rx * organicR;
+          const cz = 0.012 + cosT * rz * organicR;
+
+          // Vector hướng tâm ngang (ra ngoài vòng cổ)
+          const outX = sinT;
+          const outZ = cosT;
+
+          for (let iv = 0; iv <= segV; iv++) {
+            const tv = iv / segV;
+            const phi = tv * Math.PI * 2;
+            const cosP = Math.cos(phi);
+            const sinP = Math.sin(phi);
+            // Nếp gấp vải len mềm nhẹ quanh thân vòng
+            const crease = 1.0 + 0.06 * Math.sin(theta * 4.0 + phi * 2.0);
+            const px = cx + outX * (cosP * radW * crease);
+            const py = organicY + sinP * radH * crease;
+            const pz = cz + outZ * (cosP * radW * crease);
+            pos.push(px, py, pz);
+            uvs.push(tu * 4.0, tv * 1.4);
+          }
+        }
+        const stride = segV + 1;
+        for (let iu = 0; iu < segU; iu++) {
+          for (let iv = 0; iv < segV; iv++) {
+            const a = iu * stride + iv;
+            const b = (iu + 1) * stride + iv;
+            const c = (iu + 1) * stride + (iv + 1);
+            const d = iu * stride + (iv + 1);
+            idx.push(a, b, d, b, c, d);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        return new THREE.Mesh(geo, maleScarfMat);
+      };
+
+      // Lớp vòng chính ôm kín viền cổ áo trắng (phủ trọn 2 ve cổ áo, mép trên y ≈ 0.778 vẫn thấp gọn dưới cằm)
+      const mainWrap = buildNeckWrapRing(0.746, 0.112, 0.104, 0.036, 0.035, 0.026);
+      scarfGroup.add(mainWrap);
+
+      // Lớp gập chồng nhẹ phía trước-dưới tạo độ dày & nếp vải tự nhiên (không giống vòng cao su trơn)
+      const lowerFold = buildNeckWrapRing(0.720, 0.122, 0.114, 0.028, 0.025, 0.034, 40, 12);
+      lowerFold.rotation.z = -0.04;
+      scarfGroup.add(lowerFold);
+
+      // B. Nút gài / điểm vắt chéo êm ái ở hõm cổ nối liền vòng cổ với 2 vạt rủ
+      const knotGeo = new THREE.SphereGeometry(0.046, 18, 14);
+      const scarfKnot = new THREE.Mesh(knotGeo, maleScarfMat);
+      scarfKnot.scale.set(1.26, 0.86, 0.66);
+      scarfKnot.position.set(0.004, 0.714, 0.138);
+      scarfKnot.rotation.z = -0.08;
+      scarfKnot.rotation.x = 0.18;
+      scarfGroup.add(scarfKnot);
+
+      // C. Hai vạt khăn ngắn rủ trước ngực (uốn theo ngực áo, đầu bo phẳng gọn, TUYỆT ĐỐI không tua rua)
+      const buildCurvedScarfTail = ({
+        width,
+        length,
+        thickness,
+        topY,
+        topX,
+        bottomX,
+        zClearance,
+        waveAmp
+      }) => {
+        const segY = 14;
+        const segW = 8;
+        // Tạo tiết diện bo tròn mượt (oval dẹt bo cạnh) chạy dọc từ topY xuống topY - length
+        const ringPts = 14; // số điểm quanh chu vi tiết diện dẹt
+        const pos = [];
+        const uvs = [];
+        const idx = [];
+
+        const evalTailPoint = (ty, uNorm) => {
+          // ty: 0 (đỉnh nối nút vắt) -> 1 (đầu vạt bo phẳng)
+          const y = topY - ty * length;
+          // Đường cong rủ nhẹ sang bên (hơi xòe chữ V rất hẹp tự nhiên)
+          const easeX = ty * ty * 0.35 + ty * 0.65;
+          const cx = THREE.MathUtils.lerp(topX, bottomX, easeX) + Math.sin(ty * Math.PI) * waveAmp;
+          // Độ rộng vạt giữ đều gọn, chỉ thu bo cực nhẹ ở sát đầu vạt (ty > 0.92) để tạo góc bo phẳng
+          const endRound = ty > 0.92 ? Math.sqrt(Math.max(0.18, 1 - Math.pow((ty - 0.92) / 0.085, 2))) : 1.0;
+          const halfW = width * 0.5 * (0.94 + 0.06 * ty) * endRound;
+          const x = cx + uNorm * halfW;
+          const chestZ = evalMaleChestFrontZ(y, x);
+          // Vạt ôm sát độ cong ngực áo + khoảng hở an toàn zClearance
+          const backZ = chestZ + zClearance + Math.sin(ty * Math.PI) * 0.003;
+          const endThick = ty > 0.94 ? THREE.MathUtils.lerp(1.0, 0.55, (ty - 0.94) / 0.06) : 1.0;
+          return { x, y, backZ, thick: thickness * endThick };
+        };
+
+        for (let iy = 0; iy <= segY; iy++) {
+          const ty = iy / segY;
+          for (let ir = 0; ir <= ringPts; ir++) {
+            const tr = ir / ringPts;
+            const ang = tr * Math.PI * 2;
+            const uNorm = Math.cos(ang); // -1 .. +1 theo bề ngang vạt
+            const vDepth = Math.sin(ang); // -1 (mặt sau) .. +1 (mặt trước)
+            // Dạng superellipse dẹt để mặt trước/sau phẳng mềm như vải len và hai mép bo tròn
+            const sgnU = Math.sign(uNorm);
+            const flatU = sgnU * Math.pow(Math.abs(uNorm), 0.72);
+            const sgnV = Math.sign(vDepth);
+            const flatV = sgnV * Math.pow(Math.abs(vDepth), 0.68);
+            const pt = evalTailPoint(ty, flatU);
+            const z = pt.backZ + (flatV * 0.5 + 0.5) * pt.thick;
+            pos.push(pt.x, pt.y, z);
+            uvs.push(tr * 1.6, ty * (length / 0.09));
+          }
+        }
+
+        const stride = ringPts + 1;
+        for (let iy = 0; iy < segY; iy++) {
+          for (let ir = 0; ir < ringPts; ir++) {
+            const a = iy * stride + ir;
+            const b = (iy + 1) * stride + ir;
+            const c = (iy + 1) * stride + (ir + 1);
+            const d = iy * stride + (ir + 1);
+            idx.push(a, d, b, b, d, c);
+          }
+        }
+
+        // Đóng kín đầu dưới bo phẳng (không hở lỗ đáy)
+        const bottomStart = segY * stride;
+        const bottomCenterIdx = pos.length / 3;
+        const bc = evalTailPoint(1.0, 0);
+        pos.push(bc.x, bc.y - 0.002, bc.backZ + bc.thick * 0.5);
+        uvs.push(0.5, length / 0.09);
+        for (let ir = 0; ir < ringPts; ir++) {
+          idx.push(bottomStart + ir, bottomStart + ir + 1, bottomCenterIdx);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+
+        const tailGroup = new THREE.Group();
+        tailGroup.add(new THREE.Mesh(geo, maleScarfMat));
+
+        // Gờ viền gập phẳng rất mảnh ở sát đầu vạt (tạo cảm giác mép dệt len hoàn thiện, KHÔNG tua rua)
+        const hemY = topY - length + 0.011;
+        const hemCenter = evalTailPoint(0.95, 0);
+        const hemWeld = new THREE.Mesh(
+          createBeveledBox(width * 0.94, 0.012, thickness * 1.10, 0.004),
+          maleScarfMat
+        );
+        hemWeld.position.set(hemCenter.x, hemY, hemCenter.backZ + hemCenter.thick * 0.5);
+        hemWeld.rotation.z = Math.atan2(bottomX - topX, length) * 0.6;
+        tailGroup.add(hemWeld);
+
+        return tailGroup;
+      };
+
+      // Vạt dưới (ngắn hơn ~20%, rủ hơi lệch sang phải người xem / -X local, dừng khoảng 1/4 trên ngực áo)
+      const underTail = buildCurvedScarfTail({
+        width: 0.066,
+        length: 0.205,
+        thickness: 0.014,
+        topY: 0.714,
+        topX: -0.012,
+        bottomX: -0.044,
+        zClearance: 0.010,
+        waveAmp: -0.003
+      });
+      scarfGroup.add(underTail);
+
+      // Vạt trên (dài hơn vạt kia ~22%, xếp chồng nhẹ ở cổ rồi rủ gọn xuống ~1/3 trên ngực áo)
+      const frontTail = buildCurvedScarfTail({
+        width: 0.070,
+        length: 0.252,
+        thickness: 0.015,
+        topY: 0.718,
+        topX: 0.014,
+        bottomX: 0.038,
+        zClearance: 0.022,
+        waveAmp: 0.004
+      });
+      scarfGroup.add(frontTail);
+
+      upperBody.add(scarfGroup);
     }
 
     // 3) Cổ thon & Đầu oval mượt + 2 mí mắt chớp độc lập
