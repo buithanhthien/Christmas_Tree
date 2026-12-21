@@ -2013,10 +2013,10 @@
       rightJamb.translate(WIN_HALF_W + 0.06, WIN_SILL_Y + jambH / 2, WALL_Z + 0.04);
       frameParts.push(rightJamb);
 
-      // Bệ cửa sổ gỗ dày phía dưới (window sill)
-      const sillGeo = new THREE.BoxGeometry(WIN_HALF_W * 2 + 0.62, 0.16, 0.42);
-      sillGeo.translate(0, WIN_SILL_Y - 0.05, WALL_Z + 0.10);
-      frameParts.push(sillGeo);
+      // Bệ cửa sổ gỗ vát cạnh (windowsill ledge cap) nhô nhẹ vào trong phòng
+      const sillBaseGeo = new THREE.BoxGeometry(WIN_HALF_W * 2 + 0.64, 0.12, 0.42);
+      sillBaseGeo.translate(0, WIN_SILL_Y - 0.08, WALL_Z + 0.10);
+      frameParts.push(sillBaseGeo);
 
       // Khung vòm cong phía trên
       const archSegs = 36;
@@ -2036,44 +2036,156 @@
         frameParts.push(seg);
       }
 
-      // Hai đố dọc chia 3 khoang kính (x = -1.08 và +1.08 để khoang chính giữa hoàn toàn thoáng sau đỉnh sao!)
-      const mullionXs = [-1.08, 1.08];
-      for (const mx of mullionXs) {
-        const topY = WIN_SPRING_Y + Math.sqrt(Math.max(0, WIN_ARCH_R * WIN_ARCH_R - mx * mx));
-        const mH = topY - WIN_SILL_Y;
-        const vBar = new THREE.BoxGeometry(0.075, mH, 0.10);
-        vBar.translate(mx, WIN_SILL_Y + mH / 2, WALL_Z + 0.02);
-        frameParts.push(vBar);
-      }
-
-      // Các đố ngang mảnh chia ô kính lớn cổ điển
-      const mullionYs = [2.05, 3.32, WIN_SPRING_Y];
-      for (const my of mullionYs) {
-        const hBar = new THREE.BoxGeometry(WIN_HALF_W * 2, 0.072, 0.10);
-        hBar.translate(0, my, WALL_Z + 0.02);
-        frameParts.push(hBar);
-      }
-
-      // Vòm nhỏ trang trí nơi giao đố trên đỉnh vòm
-      const innerArchR = 1.08;
-      const innerArchSegs = 18;
-      for (let i = 0; i < innerArchSegs; i++) {
-        const aMid = Math.PI - ((i + 0.5) / innerArchSegs) * Math.PI;
-        const segLen = innerArchR * (Math.PI / innerArchSegs) * 1.08;
-        const seg = new THREE.BoxGeometry(segLen, 0.062, 0.09);
-        seg.rotateZ(aMid - Math.PI / 2);
-        seg.translate(
-          Math.cos(aMid) * innerArchR,
-          WIN_SPRING_Y + Math.sin(aMid) * innerArchR,
-          WALL_Z + 0.02
-        );
-        frameParts.push(seg);
-      }
-
       const mergedWindowFrameGeo = mergeGeometries(frameParts);
       frameParts.forEach((g) => g.dispose());
       const windowFrameMesh = new THREE.Mesh(mergedWindowFrameGeo, frameMat);
       roomGroup.add(windowFrameMesh);
+
+      // Mặt bệ cửa sổ vát cạnh (beveled ledge cap) sáng hơn tường nhẹ để rõ khối khi nhìn nghiêng
+      const sillCapMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#5a3924'),
+        emissive: new THREE.Color('#1d1008'),
+        emissiveIntensity: 0.16,
+        roughness: 0.72,
+        metalness: 0.04
+      });
+      const sillCapShape = new THREE.Shape();
+      const sillCapHalfW = WIN_HALF_W + 0.37;
+      sillCapShape.moveTo(-sillCapHalfW + 0.025, 0);
+      sillCapShape.lineTo(sillCapHalfW - 0.025, 0);
+      sillCapShape.lineTo(sillCapHalfW, 0.025);
+      sillCapShape.lineTo(sillCapHalfW, 0.058);
+      sillCapShape.lineTo(-sillCapHalfW, 0.058);
+      sillCapShape.lineTo(-sillCapHalfW, 0.025);
+      sillCapShape.closePath();
+      const sillCapGeo = new THREE.ExtrudeGeometry(sillCapShape, {
+        depth: 0.48,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        bevelSize: 0.012,
+        bevelThickness: 0.014
+      });
+      sillCapGeo.translate(0, WIN_SILL_Y - 0.036, WALL_Z - 0.11);
+      const sillCapMesh = new THREE.Mesh(sillCapGeo, sillCapMat);
+      roomGroup.add(sillCapMesh);
+
+      // 3b. Hệ nan hoa văn vòm cổ điển Bắc Âu / Gothic nhẹ bằng đồng thau xỉn mảnh (liền mạch, không transom)
+      const TRACERY_COLOR = '#856a41'; // Có thể đổi sang '#232224' nếu muốn sắt rèn tối
+      const traceryMat = new THREE.MeshStandardMaterial({
+        color: TRACERY_COLOR,
+        roughness: 0.46,
+        metalness: 0.78
+      });
+      const traceryGroup = new THREE.Group();
+      const traceryZ = WALL_Z + 0.03; // Nằm sát trước mặt kính (WALL_Z - 0.03), tránh Z-fighting
+      const sillTopY = WIN_SILL_Y + 0.024;
+      const ARCH_INNER_R = 3.12;      // Ăn khít mép trong viền gỗ vòm (3.10..3.15), không xuyên ra ngoài
+      const bayX = 1.05;              // 3 khoang cân đối: [-3.15, -1.05], [-1.05, +1.05], [+1.05, +3.15]
+      const rosetteR = 0.52;
+      const rosetteY = WIN_SPRING_Y + ARCH_INNER_R - rosetteR; // 7.15 — tiếp tuyến khít đỉnh trong vòm (7.67)
+      const lancetCx = 1.3679;        // Giải nghiệm tiếp tuyến ngoài chính xác với vòng hoa thị (0, 7.15, r=0.52)
+      const lancetR = lancetCx + bayX; // 2.4179
+
+      const addTraceryTube = (points, radius, tubularSegs = 28) => {
+        const curve = new THREE.CatmullRomCurve3(points);
+        traceryGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, tubularSegs, radius, 8, false), traceryMat));
+      };
+      const addTraceryNode = (x, y, r = 0.034) => {
+        const node = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), traceryMat);
+        node.scale.set(1, 1, 0.65);
+        node.position.set(x, y, traceryZ);
+        traceryGroup.add(node);
+      };
+      const sampleCircleArc = (cx, cy, r, aStart, aEnd, steps = 28) => {
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const a = aStart + (aEnd - aStart) * (i / steps);
+          pts.push(new THREE.Vector3(cx + Math.cos(a) * r, cy + Math.sin(a) * r, traceryZ));
+        }
+        return pts;
+      };
+      // Tính góc cắt chính xác giữa cung tròn (cx, WIN_SPRING_Y, r) với mép trong vòm (0, WIN_SPRING_Y, ARCH_INNER_R)
+      const archIntersectAngle = (cx, r) => {
+        const xInt = (ARCH_INNER_R * ARCH_INNER_R - r * r + cx * cx) / (2 * cx);
+        const dyInt = Math.sqrt(Math.max(0, ARCH_INNER_R * ARCH_INNER_R - xInt * xInt));
+        return Math.atan2(dyInt, xInt - cx);
+      };
+
+      // 2 nan dọc mảnh chạy liền mạch từ mặt bệ cửa lên springlineY (tiếp nối thẳng vào vòm cong)
+      for (const mx of [-bayX, bayX]) {
+        const vBar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.024, 0.024, WIN_SPRING_Y - sillTopY + 0.02, 10),
+          traceryMat
+        );
+        vBar.position.set(mx, (sillTopY + WIN_SPRING_Y) * 0.5, traceryZ);
+        traceryGroup.add(vBar);
+        addTraceryNode(mx, WIN_SPRING_Y, 0.032);
+      }
+
+      // 2 nan ngang mảnh chia 3 tầng ô đều ở phần thân thẳng (KHÔNG đặt thanh ngang dày tại springlineY)
+      for (const my of [2.05, 3.30]) {
+        const hBar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.017, 0.017, ARCH_INNER_R * 2, 10),
+          traceryMat
+        );
+        hBar.rotation.z = Math.PI / 2;
+        hBar.position.set(0, my, traceryZ);
+        traceryGroup.add(hBar);
+        addTraceryNode(-bayX, my, 0.028);
+        addTraceryNode(bayX, my, 0.028);
+      }
+
+      // 2 nhánh vòm mắt nhọn trung tâm đan chéo nhau, tiếp tuyến khít vòng hoa thị và chạm mép trong vòm ngoài
+      const leftMainEndA = archIntersectAngle(lancetCx, lancetR);
+      addTraceryTube(sampleCircleArc(lancetCx, WIN_SPRING_Y, lancetR, Math.PI, leftMainEndA, 34), 0.023, 34);
+      const rightMainEndA = archIntersectAngle(-lancetCx, lancetR);
+      addTraceryTube(sampleCircleArc(-lancetCx, WIN_SPRING_Y, lancetR, 0, rightMainEndA, 34), 0.023, 34);
+
+      // Giao điểm nhọn giữa 2 nhánh vòm trung tâm ngay dưới vòng hoa thị
+      const centerPeakY = WIN_SPRING_Y + Math.sqrt(lancetR * lancetR - lancetCx * lancetCx);
+      addTraceryNode(0, centerPeakY, 0.036);
+
+      // 2 nhánh vòm mắt nhọn bên trái & phải (uốn ra mép ngoài chạm khít khung vòm)
+      const leftOuterCx = -bayX - lancetR;
+      const leftOuterEndA = archIntersectAngle(leftOuterCx, lancetR);
+      addTraceryTube(sampleCircleArc(leftOuterCx, WIN_SPRING_Y, lancetR, 0, leftOuterEndA, 24), 0.022, 24);
+
+      const rightOuterCx = bayX + lancetR;
+      const rightOuterEndA = archIntersectAngle(rightOuterCx, lancetR);
+      addTraceryTube(sampleCircleArc(rightOuterCx, WIN_SPRING_Y, lancetR, Math.PI, rightOuterEndA, 24), 0.022, 24);
+
+      // 2 nhánh đối xứng từ mép khung đứng (±3.12) uốn vào tạo đỉnh mắt nhọn cho 2 khoang bên
+      const sidePeakX = (ARCH_INNER_R + bayX) * 0.5;
+      const leftJambCx = -ARCH_INNER_R + lancetR;
+      const leftSidePeakDy = Math.sqrt(Math.max(0, lancetR * lancetR - (-sidePeakX - leftJambCx) * (-sidePeakX - leftJambCx)));
+      const leftSideEndA = Math.atan2(leftSidePeakDy, -sidePeakX - leftJambCx);
+      addTraceryTube(sampleCircleArc(leftJambCx, WIN_SPRING_Y, lancetR, Math.PI, leftSideEndA, 22), 0.021, 22);
+      addTraceryNode(-sidePeakX, WIN_SPRING_Y + leftSidePeakDy, 0.034);
+
+      const rightJambCx = ARCH_INNER_R - lancetR;
+      const rightSideEndA = Math.atan2(leftSidePeakDy, sidePeakX - rightJambCx);
+      addTraceryTube(sampleCircleArc(rightJambCx, WIN_SPRING_Y, lancetR, 0, rightSideEndA, 22), 0.021, 22);
+      addTraceryNode(sidePeakX, WIN_SPRING_Y + leftSidePeakDy, 0.034);
+
+      // Vòng tròn hoa thị (rosette / medallion) chính giữa gần đỉnh vòm + khuyên tâm & 6 nan mảnh
+      const rosetteOuter = new THREE.Mesh(new THREE.TorusGeometry(rosetteR, 0.022, 10, 40), traceryMat);
+      rosetteOuter.position.set(0, rosetteY, traceryZ);
+      traceryGroup.add(rosetteOuter);
+      const rosetteInner = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.015, 8, 24), traceryMat);
+      rosetteInner.position.set(0, rosetteY, traceryZ);
+      traceryGroup.add(rosetteInner);
+      addTraceryNode(0, rosetteY, 0.034);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        const spokeLen = rosetteR - 0.145;
+        const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, spokeLen, 6), traceryMat);
+        const rMidSpoke = 0.145 + spokeLen * 0.5;
+        spoke.position.set(Math.cos(a) * rMidSpoke, rosetteY + Math.sin(a) * rMidSpoke, traceryZ);
+        spoke.rotation.z = a - Math.PI / 2;
+        traceryGroup.add(spoke);
+      }
+
+      roomGroup.add(traceryGroup);
 
       // Lớp tuyết mỏng đọng nhẹ bên ngoài bệ cửa sổ
       const outerSnowSill = new THREE.Mesh(
@@ -2113,9 +2225,10 @@
           varying vec3 vLocalPos;
 
           void main() {
-            // Hơi sương lạnh mờ rất nhẹ sát mép dưới và vành khung kính
+            // Hơi sương lạnh mờ rất nhẹ sát mép dưới, vành khung và 2 góc đáy kính sát bệ cửa
             float frostBottom = exp(-max(vLocalPos.y - 0.78, 0.0) * 2.4) * 0.055;
             float radialEdge = smoothstep(2.35, 3.15, abs(vLocalPos.x)) * 0.035;
+            float cornerFrost = smoothstep(1.95, 3.12, abs(vLocalPos.x)) * exp(-max(vLocalPos.y - 0.78, 0.0) * 2.1) * 0.14;
 
             // Ánh đèn vàng ấm của cây thông phản chiếu lờ mờ trên mặt kính phẳng
             float distTreeReflection = length(vec2(vLocalPos.x * 1.15, (vLocalPos.y - 2.85) * 0.55));
@@ -2123,11 +2236,11 @@
             float dGlint = vLocalPos.x * 0.7 + vLocalPos.y * 0.45 - 1.9;
             float diagonalGlint = exp(-dGlint * dGlint * 1.6) * uTreeWarmth * 0.035;
 
-            vec3 frostCol = vec3(0.45, 0.68, 0.78) * (frostBottom + radialEdge);
+            vec3 frostCol = vec3(0.45, 0.68, 0.78) * (frostBottom + radialEdge) + vec3(0.62, 0.78, 0.86) * cornerFrost;
             vec3 warmCol = vec3(1.0, 0.72, 0.34) * (warmSheen + diagonalGlint * (0.9 + 0.1 * sin(uTime * 2.0)));
 
             vec3 total = frostCol + warmCol;
-            gl_FragColor = vec4(total, clamp(frostBottom + radialEdge + warmSheen, 0.0, 0.25));
+            gl_FragColor = vec4(total, clamp(frostBottom + radialEdge + cornerFrost + warmSheen, 0.0, 0.28));
           }
         `
       });
@@ -2144,82 +2257,170 @@
     scene.add(cabinRoom);
 
     function addWindowHolidayDecor(roomGroup) {
-      const wallZ = CONFIG.livingRoom.frontWallZ + 0.23;
-      const greenMat = new THREE.MeshStandardMaterial({
-        color: '#173a28',
-        roughness: 0.88,
-        metalness: 0.0
-      });
-      const redMat = new THREE.MeshStandardMaterial({
-        color: '#8f1e25',
-        roughness: 0.48,
-        metalness: 0.08
-      });
+      const wallZ = CONFIG.livingRoom.frontWallZ + 0.20;
+      const dummy = new THREE.Object3D();
 
-      const garlandPoints = [
-        new THREE.Vector3(-3.2, 0.86, wallZ),
-        new THREE.Vector3(-3.2, 3.8, wallZ)
+      // Hình học & vật liệu lá thông/quả mọng dùng chung cho cả dây garland ôm vòm và 2 vòng hoa hai bên
+      const pineSprigShape = new THREE.Shape();
+      pineSprigShape.moveTo(0, 0);
+      pineSprigShape.quadraticCurveTo(0.036, 0.10, 0.014, 0.24);
+      pineSprigShape.lineTo(0, 0.29);
+      pineSprigShape.lineTo(-0.014, 0.24);
+      pineSprigShape.quadraticCurveTo(-0.036, 0.10, 0, 0);
+      const pineSprigGeo = new THREE.ShapeGeometry(pineSprigShape, 4);
+      const sprigPos = pineSprigGeo.attributes.position;
+      for (let v = 0; v < sprigPos.count; v++) {
+        const y = sprigPos.getY(v);
+        sprigPos.setZ(v, Math.sin((y / 0.29) * Math.PI) * 0.028);
+      }
+      pineSprigGeo.computeVertexNormals();
+
+      const wreathCoreMat = new THREE.MeshStandardMaterial({
+        color: '#192d1c',
+        emissive: '#09140a',
+        emissiveIntensity: 0.10,
+        roughness: 0.94,
+        metalness: 0
+      });
+      const wreathPineMats = [
+        new THREE.MeshStandardMaterial({
+          color: '#1f3622',
+          emissive: '#0b180d',
+          emissiveIntensity: 0.14,
+          roughness: 0.88,
+          metalness: 0,
+          side: THREE.DoubleSide
+        }),
+        new THREE.MeshStandardMaterial({
+          color: '#2f4f32',
+          emissive: '#102012',
+          emissiveIntensity: 0.14,
+          roughness: 0.85,
+          metalness: 0,
+          side: THREE.DoubleSide
+        }),
+        new THREE.MeshStandardMaterial({
+          color: '#3f633e',
+          emissive: '#142615',
+          emissiveIntensity: 0.14,
+          roughness: 0.83,
+          metalness: 0,
+          side: THREE.DoubleSide
+        })
       ];
-      for (let i = 0; i <= 36; i++) {
-        const angle = Math.PI - (i / 36) * Math.PI;
+      const wreathBerryMat = new THREE.MeshStandardMaterial({
+        color: '#862024',
+        emissive: '#220608',
+        emissiveIntensity: 0.10,
+        roughness: 0.45,
+        metalness: 0.04
+      });
+      const wreathBerryGeo = new THREE.SphereGeometry(0.036, 10, 8);
+
+      // Dây lá thông xù nhiều lớp (InstancedMesh) ôm sát viền khung gỗ vòm ngoài (r = 3.22), không che hoa văn kính hay chạm rèm
+      const garlandPoints = [
+        new THREE.Vector3(-3.22, 0.88, wallZ),
+        new THREE.Vector3(-3.22, 3.85, wallZ)
+      ];
+      for (let i = 0; i <= 40; i++) {
+        const angle = Math.PI - (i / 40) * Math.PI;
         garlandPoints.push(new THREE.Vector3(
-          Math.cos(angle) * 3.2,
-          4.55 + Math.sin(angle) * 3.2,
+          Math.cos(angle) * 3.22,
+          4.55 + Math.sin(angle) * 3.22,
           wallZ
         ));
       }
-      garlandPoints.push(new THREE.Vector3(3.2, 3.8, wallZ));
-      garlandPoints.push(new THREE.Vector3(3.2, 0.86, wallZ));
+      garlandPoints.push(new THREE.Vector3(3.22, 3.85, wallZ));
+      garlandPoints.push(new THREE.Vector3(3.22, 0.88, wallZ));
       const garlandCurve = new THREE.CatmullRomCurve3(garlandPoints);
       roomGroup.add(new THREE.Mesh(
-        new THREE.TubeGeometry(garlandCurve, 112, 0.075, 7, false),
-        greenMat
+        new THREE.TubeGeometry(garlandCurve, 120, 0.068, 7, false),
+        wreathCoreMat
       ));
 
-      const leafGeometry = new THREE.SphereGeometry(1, 8, 6);
-      const leafCount = 104;
-      const garlandLeaves = new THREE.InstancedMesh(leafGeometry, greenMat, leafCount);
-      const dummy = new THREE.Object3D();
-      for (let i = 0; i < leafCount; i++) {
-        const t = (i + 0.5) / leafCount;
-        const point = garlandCurve.getPointAt(t);
-        const tangent = garlandCurve.getTangentAt(t);
-        const side = i % 2 === 0 ? 1 : -1;
-        dummy.position.copy(point).add(new THREE.Vector3(-tangent.y, tangent.x, 0).multiplyScalar(side * 0.065));
-        dummy.rotation.set(0, 0, Math.atan2(tangent.y, tangent.x) + side * 0.72);
-        dummy.scale.set(0.045, 0.15, 0.055);
-        dummy.updateMatrix();
-        garlandLeaves.setMatrixAt(i, dummy.matrix);
-      }
-      roomGroup.add(garlandLeaves);
+      const gRng = createSeededRandom(7331);
+      const garlandLayers = [
+        { count: 96, spread: 0.055, zOff: 0.01, scaleMin: 0.72, scaleMax: 0.96 },
+        { count: 88, spread: 0.045, zOff: 0.045, scaleMin: 0.64, scaleMax: 0.88 },
+        { count: 68, spread: 0.035, zOff: 0.072, scaleMin: 0.56, scaleMax: 0.78 }
+      ];
+      garlandLayers.forEach((layer, layerIdx) => {
+        const inst = new THREE.InstancedMesh(pineSprigGeo, wreathPineMats[layerIdx], layer.count);
+        for (let i = 0; i < layer.count; i++) {
+          const t = (i + 0.35 + gRng() * 0.30) / layer.count;
+          const pt = garlandCurve.getPointAt(Math.min(0.999, Math.max(0.001, t)));
+          const tan = garlandCurve.getTangentAt(Math.min(0.999, Math.max(0.001, t)));
+          const side = i % 2 === 0 ? 1 : -1;
+          const nx = -tan.y * side;
+          const ny = tan.x * side;
+          const outBias = side > 0 ? 0.02 : -0.005; // Hơi ưu tiên xòe ra ngoài khung gỗ để không lấn vào hoa văn kính
+          dummy.position.set(
+            pt.x + nx * (layer.spread * 0.55 + outBias) + (gRng() - 0.5) * 0.025,
+            pt.y + ny * (layer.spread * 0.55 + outBias) + (gRng() - 0.5) * 0.025,
+            pt.z + layer.zOff + (gRng() - 0.5) * 0.025
+          );
+          dummy.rotation.set(
+            (gRng() - 0.5) * 0.65,
+            (gRng() - 0.5) * 0.55,
+            Math.atan2(tan.y, tan.x) - Math.PI / 2 + side * (0.52 + gRng() * 0.38)
+          );
+          const sc = layer.scaleMin + gRng() * (layer.scaleMax - layer.scaleMin);
+          dummy.scale.set(sc * 1.1, sc, sc);
+          dummy.updateMatrix();
+          inst.setMatrixAt(i, dummy.matrix);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        roomGroup.add(inst);
+      });
 
-      const bulbGeometry = new THREE.SphereGeometry(0.065, 10, 8);
-      const bulbMaterial = new THREE.MeshStandardMaterial({
-        color: '#ffd27c',
-        emissive: '#ffae42',
-        emissiveIntensity: 1.15,
+      // Dây đèn vàng li ti luồn xen kẽ trong tán lá (ấm dịu, không chói lóa Bloom, không thêm PointLight)
+      const fairyBulbGeo = new THREE.SphereGeometry(0.036, 8, 8);
+      const fairyBulbMat = new THREE.MeshStandardMaterial({
+        color: '#ffe0a3',
+        emissive: '#ffb84d',
+        emissiveIntensity: 0.84,
         roughness: 0.35
       });
-      const bulbs = new THREE.InstancedMesh(bulbGeometry, bulbMaterial, 18);
-      for (let i = 0; i < 18; i++) {
-        const point = garlandCurve.getPointAt((i + 0.5) / 18);
-        dummy.position.copy(point).add(new THREE.Vector3(0, 0, 0.035));
-        dummy.scale.setScalar(i % 3 === 0 ? 1.08 : 0.82);
+      const fairyCount = 28;
+      const fairyBulbs = new THREE.InstancedMesh(fairyBulbGeo, fairyBulbMat, fairyCount);
+      for (let i = 0; i < fairyCount; i++) {
+        const t = (i + 0.5) / fairyCount;
+        const pt = garlandCurve.getPointAt(t);
+        const tan = garlandCurve.getTangentAt(t);
+        const side = (i % 2 === 0 ? 1 : -1) * 0.038;
+        dummy.position.set(pt.x - tan.y * side, pt.y + tan.x * side, pt.z + 0.075);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(i % 3 === 0 ? 1.06 : 0.86);
         dummy.updateMatrix();
-        bulbs.setMatrixAt(i, dummy.matrix);
+        fairyBulbs.setMatrixAt(i, dummy.matrix);
       }
-      roomGroup.add(bulbs);
+      fairyBulbs.instanceMatrix.needsUpdate = true;
+      roomGroup.add(fairyBulbs);
 
-      const ornamentGeometry = new THREE.SphereGeometry(0.095, 10, 8);
-      const garlandOrnaments = new THREE.InstancedMesh(ornamentGeometry, redMat, 8);
-      for (let i = 0; i < 8; i++) {
-        const point = garlandCurve.getPointAt((i + 0.5) / 8);
-        dummy.position.set(point.x, point.y - 0.11, point.z + 0.05);
-        dummy.scale.setScalar(i % 2 === 0 ? 0.9 : 0.72);
-        dummy.updateMatrix();
-        garlandOrnaments.setMatrixAt(i, dummy.matrix);
+      // 12 cụm quả mọng đỏ trầm rải tự nhiên dọc vòng lá (3 quả/cụm = 36 quả)
+      const garlandClusterCount = 12;
+      const garlandBerries = new THREE.InstancedMesh(wreathBerryGeo, wreathBerryMat, garlandClusterCount * 3);
+      let gbIdx = 0;
+      for (let i = 0; i < garlandClusterCount; i++) {
+        const t = (i + 0.45) / garlandClusterCount;
+        const pt = garlandCurve.getPointAt(t);
+        const tan = garlandCurve.getTangentAt(t);
+        const side = (i % 2 === 0 ? 1 : -1) * 0.032;
+        for (let k = 0; k < 3; k++) {
+          const shift = (k - 1) * 0.038;
+          dummy.position.set(
+            pt.x - tan.y * side + tan.x * shift,
+            pt.y + tan.x * side + tan.y * shift,
+            pt.z + 0.088 + (k === 1 ? 0.015 : 0)
+          );
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(0.84 + (k % 2) * 0.16);
+          dummy.updateMatrix();
+          garlandBerries.setMatrixAt(gbIdx++, dummy.matrix);
+        }
       }
-      roomGroup.add(garlandOrnaments);
+      garlandBerries.instanceMatrix.needsUpdate = true;
+      roomGroup.add(garlandBerries);
 
       // --- Rèm lửng vải nhung đỏ đô trầm lì + thanh treo đồng thau xỉn + tay giữ rèm gắn tường ---
       const frontWallZ = CONFIG.livingRoom.frontWallZ;
@@ -2402,61 +2603,7 @@
       createVelvetCurtain(-1);
       createVelvetCurtain(1);
 
-      // --- 2 Vòng hoa Giáng sinh (wreath) lá thông nhiều lớp (InstancedMesh), nơ vải đỏ đô & quả mọng, KHÔNG LED ---
-      const pineSprigShape = new THREE.Shape();
-      pineSprigShape.moveTo(0, 0);
-      pineSprigShape.quadraticCurveTo(0.036, 0.10, 0.014, 0.24);
-      pineSprigShape.lineTo(0, 0.29);
-      pineSprigShape.lineTo(-0.014, 0.24);
-      pineSprigShape.quadraticCurveTo(-0.036, 0.10, 0, 0);
-      const pineSprigGeo = new THREE.ShapeGeometry(pineSprigShape, 4);
-      const sprigPos = pineSprigGeo.attributes.position;
-      for (let v = 0; v < sprigPos.count; v++) {
-        const y = sprigPos.getY(v);
-        sprigPos.setZ(v, Math.sin((y / 0.29) * Math.PI) * 0.028);
-      }
-      pineSprigGeo.computeVertexNormals();
-
-      const wreathCoreMat = new THREE.MeshStandardMaterial({
-        color: '#192d1c',
-        emissive: '#09140a',
-        emissiveIntensity: 0.10,
-        roughness: 0.94,
-        metalness: 0
-      });
-      const wreathPineMats = [
-        new THREE.MeshStandardMaterial({
-          color: '#1f3622',
-          emissive: '#0b180d',
-          emissiveIntensity: 0.14,
-          roughness: 0.88,
-          metalness: 0,
-          side: THREE.DoubleSide
-        }),
-        new THREE.MeshStandardMaterial({
-          color: '#2f4f32',
-          emissive: '#102012',
-          emissiveIntensity: 0.14,
-          roughness: 0.85,
-          metalness: 0,
-          side: THREE.DoubleSide
-        }),
-        new THREE.MeshStandardMaterial({
-          color: '#3f633e',
-          emissive: '#142615',
-          emissiveIntensity: 0.14,
-          roughness: 0.83,
-          metalness: 0,
-          side: THREE.DoubleSide
-        })
-      ];
-      const wreathBerryMat = new THREE.MeshStandardMaterial({
-        color: '#862024',
-        emissive: '#220608',
-        emissiveIntensity: 0.10,
-        roughness: 0.45,
-        metalness: 0.04
-      });
+      // --- 2 Vòng hoa Giáng sinh (wreath) dùng chung pineSprigGeo / wreathPineMats / wreathBerryMat ở trên ---
       const wreathBowMat = new THREE.MeshStandardMaterial({
         color: '#8c2830',
         emissive: '#3c1115',
@@ -2465,7 +2612,6 @@
         metalness: 0.02,
         side: THREE.DoubleSide
       });
-      const wreathBerryGeo = new THREE.SphereGeometry(0.036, 10, 8);
 
       for (const side of [-1, 1]) {
         const centerX = side * 5.98;
