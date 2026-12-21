@@ -1021,6 +1021,7 @@
     let fireplaceEmberMat = null;
     let fireplaceSparks = null;
     let sofaCoupleAnim = [];
+    let coupleDynamicMats = null;
     let scrollGlow = null;
     let scrollSparkles = null;
     let scrollMaterial = null;
@@ -6107,15 +6108,15 @@
 
       const BOW_WINE = '#722F37';
       const MOSS_GREEN = '#1f4026';
-      const SAGE_GRAY = '#7f9686';
+      const SAGE_GRAY = '#9c9882';
       const SOLE_BLACK = '#181b19';
-      const WARM_WHITE = '#ebe5dc';
+      const WARM_WHITE = '#f5ece0';
 
       const femaleSkinMat = new THREE.MeshStandardMaterial({
-        color: '#f2c3ac',
-        emissive: '#8f4d36',
-        emissiveIntensity: 0.34,
-        roughness: 0.72,
+        color: '#f7d6ca',
+        emissive: '#a86452',
+        emissiveIntensity: 0.36,
+        roughness: 0.74,
         metalness: 0.0
       });
       const maleSkinMat = new THREE.MeshStandardMaterial({
@@ -6126,18 +6127,18 @@
         metalness: 0.0
       });
       const warmWhiteMat = new THREE.MeshStandardMaterial({
-        color: '#f2eadf',
-        emissive: '#5a4938',
-        emissiveIntensity: 0.26,
-        roughness: 0.84,
+        color: '#f5ece0',
+        emissive: '#947456',
+        emissiveIntensity: 0.38,
+        roughness: 0.85,
         metalness: 0.0
       });
       const bowWineMat = new THREE.MeshStandardMaterial({
-        color: BOW_WINE,
-        emissive: '#280e12',
-        emissiveIntensity: 0.12,
-        roughness: 0.78,
-        metalness: 0.04,
+        color: '#882e3a',
+        emissive: '#5c1420',
+        emissiveIntensity: 0.34,
+        roughness: 0.72,
+        metalness: 0.02,
         side: THREE.DoubleSide
       });
       const mossClothMat = new THREE.MeshStandardMaterial({
@@ -6148,12 +6149,51 @@
         metalness: 0.0,
         side: THREE.DoubleSide
       });
+      // Texture tóc nữ nâu đỏ đồng ấm gợn sóng (nhiều tầng sắc độ, không bị chìm đen trong phòng tối)
+      const fHairTexCanvas = document.createElement('canvas');
+      fHairTexCanvas.width = 512;
+      fHairTexCanvas.height = 512;
+      const fhCtx = fHairTexCanvas.getContext('2d');
+      fhCtx.fillStyle = '#8e3f25';
+      fhCtx.fillRect(0, 0, 512, 512);
+      const fhRng = createSeededRandom(8291);
+      for (let i = 0; i < 1800; i++) {
+        const sx = fhRng() * 512;
+        const sy = fhRng() * 512;
+        const len = 40 + fhRng() * 90;
+        const pick = fhRng();
+        fhCtx.strokeStyle = pick > 0.72
+          ? 'rgba(194, 102, 60, 0.56)'  // lọn nhấn đồng ấm #c2663c
+          : pick > 0.34
+            ? 'rgba(170, 82, 49, 0.52)' // lớp sáng vừa #aa5231
+            : 'rgba(88, 35, 19, 0.58)'; // bóng sâu bên trong #582313
+        fhCtx.lineWidth = 1.6 + fhRng() * 2.6;
+        fhCtx.beginPath();
+        fhCtx.moveTo(sx, sy);
+        fhCtx.quadraticCurveTo(sx + (fhRng() - 0.5) * 14, sy + len * 0.5, sx + (fhRng() - 0.5) * 8, sy + len);
+        fhCtx.stroke();
+      }
+      const femaleHairTex = new THREE.CanvasTexture(fHairTexCanvas);
+      femaleHairTex.colorSpace = THREE.SRGBColorSpace;
+      femaleHairTex.wrapS = THREE.RepeatWrapping;
+      femaleHairTex.wrapT = THREE.RepeatWrapping;
+      femaleHairTex.repeat.set(2, 2);
+
       const femaleHairMat = new THREE.MeshStandardMaterial({
-        color: '#863822',
-        emissive: '#2a1009',
-        emissiveIntensity: 0.12,
+        map: femaleHairTex,
+        color: '#ffffff',
+        emissive: '#541e0d',
+        emissiveIntensity: 0.24,
         roughness: 0.70,
-        metalness: 0.06
+        metalness: 0.0
+      });
+      const femaleHairInnerMat = new THREE.MeshStandardMaterial({
+        map: femaleHairTex,
+        color: '#c47e62',
+        emissive: '#3e1509',
+        emissiveIntensity: 0.20,
+        roughness: 0.76,
+        metalness: 0.0
       });
       // Texture tóc nam Textured Crop / Modern Caesar nâu espresso đậm (sợi thẳng chải đổ về trước, KHÔNG xoăn)
       const maleHairTexCanvas = document.createElement('canvas');
@@ -6261,9 +6301,9 @@
       });
       const sageMat = new THREE.MeshStandardMaterial({
         color: SAGE_GRAY,
-        emissive: '#1e2821',
-        emissiveIntensity: 0.10,
-        roughness: 0.84,
+        emissive: '#645940',
+        emissiveIntensity: 0.26,
+        roughness: 0.86,
         metalness: 0.02
       });
       const eyeletMetalMat = new THREE.MeshStandardMaterial({
@@ -6315,14 +6355,14 @@
       kCtx.fillRect(0, 0, 256, 128);
       for (let col = 0; col < 256; col += 16) {
         for (let row = 0; row < 128; row += 12) {
-          kCtx.strokeStyle = 'rgba(232, 244, 236, 0.42)';
+          kCtx.strokeStyle = 'rgba(235, 234, 224, 0.42)';
           kCtx.lineWidth = 2.5;
           kCtx.beginPath();
           kCtx.moveTo(col + 2, row + 10);
           kCtx.lineTo(col + 8, row + 2);
           kCtx.lineTo(col + 14, row + 10);
           kCtx.stroke();
-          kCtx.strokeStyle = 'rgba(38, 52, 42, 0.42)';
+          kCtx.strokeStyle = 'rgba(52, 54, 46, 0.42)';
           kCtx.lineWidth = 1.6;
           kCtx.beginPath();
           kCtx.moveTo(col + 8, row);
@@ -6340,8 +6380,8 @@
         bumpMap: knitTex,
         bumpScale: 0.018,
         color: '#ffffff',
-        emissive: '#1e2821',
-        emissiveIntensity: 0.10,
+        emissive: '#645940',
+        emissiveIntensity: 0.26,
         roughness: 0.90,
         metalness: 0.0
       });
@@ -6471,132 +6511,160 @@
         return boot;
       };
 
-      // Texture khuôn mặt 512x512 sắc nét cho cả Nữ (glam DTI + nốt ruồi) và Nam (nam tính gọn)
+      // Texture khuôn mặt độ nét cao (Nữ: 1024x1024 baby face mắt rất to tròn chuyển sắc đen–xám + má hồng phấn + miệng bé xíu không nốt ruồi; Nam: giữ nguyên)
       const createDtiFaceTexture = (isMale) => {
         const c = document.createElement('canvas');
-        c.width = 512;
-        c.height = 512;
+        c.width = isMale ? 512 : 1024;
+        c.height = isMale ? 512 : 1024;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = isMale ? '#e5b79f' : '#eec2ae';
-        ctx.fillRect(0, 0, 512, 512);
-
-        // Khối mặt mềm nhẹ (UV chính diện của SphereGeometry xoay -PI/2 nằm tại u = 0.5 -> x = 256)
-        const cx = 256;
-        const cy = 260;
+        ctx.fillStyle = isMale ? '#e5b79f' : '#f4d8ce';
+        ctx.fillRect(0, 0, c.width, c.height);
 
         if (!isMale) {
-          // Má hồng đào dịu hai bên gò má
+          // UV chính diện của SphereGeometry xoay -PI/2 nằm tại u = 0.5 -> x = 512.
+          // Lưu ý tỷ lệ UV hình cầu: theo phương ngang (360°) nén ~2:1 so với dọc (180°), nên hình tròn 3D có rx_uv ≈ 0.54 * ry_uv.
+          const cx = 512;
+          const cy = 548;
+
+          // 1) Má hồng phấn rộng mềm (#e8a4ab) ngay dưới 2 mắt lan ngang bầu má
           for (const s of [-1, 1]) {
-            const bg = ctx.createRadialGradient(cx + s * 62, cy + 28, 4, cx + s * 62, cy + 28, 42);
-            bg.addColorStop(0, 'rgba(222, 126, 124, 0.38)');
-            bg.addColorStop(1, 'rgba(222, 126, 124, 0)');
+            ctx.save();
+            ctx.translate(cx + s * 64, cy + 56);
+            ctx.scale(0.88, 1.0);
+            const bg = ctx.createRadialGradient(0, 0, 8, 0, 0, 68);
+            bg.addColorStop(0.0, 'rgba(232, 164, 171, 0.50)');
+            bg.addColorStop(0.55, 'rgba(232, 164, 171, 0.24)');
+            bg.addColorStop(1.0, 'rgba(232, 164, 171, 0.0)');
             ctx.fillStyle = bg;
-            ctx.fillRect(cx + s * 62 - 44, cy - 16, 88, 88);
+            ctx.beginPath();
+            ctx.arc(0, 0, 68, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
           }
 
-          // Lông mày nâu đỏ cong thanh mảnh
-          ctx.strokeStyle = '#6c2b1a';
-          ctx.lineWidth = 6;
+          // 2) Lông mày cực mảnh và mờ dịu ở trên mắt (gần như ẩn nhẹ, tuyệt đối không xếch dữ)
+          ctx.strokeStyle = 'rgba(132, 82, 62, 0.30)';
+          ctx.lineWidth = 3.2;
           ctx.lineCap = 'round';
           for (const s of [-1, 1]) {
             ctx.beginPath();
-            ctx.moveTo(cx + s * 24, cy - 42);
-            ctx.quadraticCurveTo(cx + s * 56, cy - 58, cx + s * 86, cy - 40);
+            ctx.moveTo(cx + s * 28, cy - 86);
+            ctx.quadraticCurveTo(cx + s * 54, cy - 96, cx + s * 78, cy - 82);
             ctx.stroke();
           }
 
-          // Đôi mắt to thanh mảnh có eyeliner hất nhẹ, lông mi rõ & tròng sáng tinh tế
+          // 3) Đôi mắt rất to tròn đặt nửa dưới mặt: mi trên cong dày đậm, tròng chuyển sắc đen -> xám bạc + chấm sáng long lanh
           for (const s of [-1, 1]) {
-            const ex = cx + s * 46;
-            const ey = cy - 12;
-            // Phấn mắt đào nâu rất nhẹ
-            const es = ctx.createRadialGradient(ex, ey - 8, 4, ex, ey - 8, 34);
-            es.addColorStop(0, 'rgba(176, 102, 88, 0.34)');
-            es.addColorStop(1, 'rgba(176, 102, 88, 0)');
-            ctx.fillStyle = es;
+            const ex = cx + s * 54;
+            const ey = cy - 4;
+            const eyeRx = 33;
+            const eyeRy = 58;
+
+            // Lòng trắng dịu gọn ở mép ngoài/dưới
+            ctx.fillStyle = '#f8f5f3';
             ctx.beginPath();
-            ctx.arc(ex, ey - 8, 34, 0, Math.PI * 2);
+            ctx.ellipse(ex, ey + 2, eyeRx, eyeRy, 0, 0, Math.PI * 2);
             ctx.fill();
 
-            // Lòng trắng mắt
-            ctx.fillStyle = '#f6f2ee';
+            // Tròng mắt rất lớn chuyển sắc mượt từ đen than đậm (#17181b) trên đỉnh xuống xám bạc trong suốt (#8e949d -> #b2b7be)
+            const irisX = ex - s * 2;
+            const irisY = ey + 2;
+            const irisRx = 26.5;
+            const irisRy = 49;
+            ctx.save();
             ctx.beginPath();
-            ctx.ellipse(ex, ey, 24, 15, s * -0.06, 0, Math.PI * 2);
+            ctx.ellipse(ex, ey + 2, eyeRx - 0.5, eyeRy - 0.5, 0, 0, Math.PI * 2);
+            ctx.clip();
+
+            const irisGrad = ctx.createLinearGradient(irisX, irisY - irisRy, irisX, irisY + irisRy);
+            irisGrad.addColorStop(0.0, '#141518');
+            irisGrad.addColorStop(0.42, '#22242a');
+            irisGrad.addColorStop(0.72, '#6c727c');
+            irisGrad.addColorStop(0.88, '#959ba4');
+            irisGrad.addColorStop(1.0, '#b5bac2');
+            ctx.fillStyle = irisGrad;
+            ctx.beginPath();
+            ctx.ellipse(irisX, irisY, irisRx, irisRy, 0, 0, Math.PI * 2);
             ctx.fill();
 
-            // Mống mắt xanh xám trầm + đồng tử đen
-            ctx.fillStyle = '#3c4952';
+            // Ánh trong suốt hình trăng lưỡi liềm xám bạc dịu ở phần đáy tròng mắt
+            const lowerGlow = ctx.createRadialGradient(irisX, irisY + 24, 2, irisX, irisY + 24, 24);
+            lowerGlow.addColorStop(0, 'rgba(202, 208, 216, 0.62)');
+            lowerGlow.addColorStop(1, 'rgba(178, 183, 190, 0.0)');
+            ctx.fillStyle = lowerGlow;
             ctx.beginPath();
-            ctx.arc(ex - s * 2, ey + 1, 13, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#151212';
-            ctx.beginPath();
-            ctx.arc(ex - s * 2, ey + 1, 7.5, 0, Math.PI * 2);
+            ctx.ellipse(irisX, irisY + 20, irisRx * 0.82, 22, 0, 0, Math.PI * 2);
             ctx.fill();
 
-            // Đốm sáng tròng mắt tinh tế
+            // Đồng tử đen mềm ở trung tâm trên
+            ctx.fillStyle = 'rgba(16, 17, 20, 0.82)';
+            ctx.beginPath();
+            ctx.ellipse(irisX, irisY - 4, 11.5, 21, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Viền tròng mềm mảnh
+            ctx.strokeStyle = 'rgba(23, 24, 27, 0.65)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.ellipse(irisX, irisY, irisRx, irisRy, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Chấm sáng trắng sắc nét (catchlights): 1 oval lớn trên + 2 chấm nhỏ đối diện tạo độ long lanh
             ctx.fillStyle = '#ffffff';
             ctx.beginPath();
-            ctx.arc(ex - s * 7, ey - 4, 3.6, 0, Math.PI * 2);
+            ctx.ellipse(irisX - s * 10, irisY - 22, 7.6, 13.5, s * -0.18, 0, Math.PI * 2);
             ctx.fill();
             ctx.beginPath();
-            ctx.arc(ex + s * 4, ey + 4, 1.8, 0, Math.PI * 2);
+            ctx.ellipse(irisX + s * 9, irisY + 18, 3.8, 6.8, 0, 0, Math.PI * 2);
             ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(irisX + s * 13, irisY - 12, 2.4, 4.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
 
-            // Eyeliner đen sắc hất đuôi nhẹ + lông mi trên
-            ctx.strokeStyle = '#161212';
-            ctx.lineWidth = 6.5;
+            // Mi trên cong dày đậm màu đen than mềm, hơi vuốt nhẹ về đuôi mắt
+            ctx.strokeStyle = '#1b1819';
+            ctx.lineWidth = 10.5;
+            ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(ex - s * 24, ey + 2);
-            ctx.quadraticCurveTo(ex, ey - 18, ex + s * 26, ey - 4);
-            ctx.lineTo(ex + s * 36, ey - 12);
+            ctx.moveTo(ex - s * 31, ey - 10);
+            ctx.bezierCurveTo(ex - s * 14, ey - 66, ex + s * 20, ey - 66, ex + s * 34, ey - 14);
             ctx.stroke();
 
-            ctx.lineWidth = 2.6;
-            for (let m = 0; m < 4; m++) {
-              const mx = ex + s * (6 + m * 6);
-              ctx.beginPath();
-              ctx.moveTo(mx, ey - 11);
-              ctx.lineTo(mx + s * 6, ey - 20);
-              ctx.stroke();
-            }
+            // Đuôi mi vuốt cong mảnh dễ thương
+            ctx.lineWidth = 6.5;
+            ctx.beginPath();
+            ctx.moveTo(ex + s * 31, ey - 18);
+            ctx.quadraticCurveTo(ex + s * 39, ey - 24, ex + s * 43, ey - 31);
+            ctx.stroke();
+
+            // Viền mi dưới rất mảnh nhạt
+            ctx.strokeStyle = 'rgba(42, 34, 38, 0.32)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(ex - s * 22, ey + 50);
+            ctx.quadraticCurveTo(ex, ey + 62, ex + s * 24, ey + 48);
+            ctx.stroke();
           }
 
-          // Sống mũi mảnh nhẹ
-          ctx.strokeStyle = 'rgba(150, 96, 78, 0.30)';
-          ctx.lineWidth = 2.5;
+          // 4) Miệng bé xíu nhẹ nhàng màu hồng da dịu ở giữa thấp (không son đậm, không khóe buồn, bỏ nốt ruồi)
+          ctx.strokeStyle = '#c97e86';
+          ctx.lineWidth = 4.2;
+          ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(cx - 5, cy + 20);
-          ctx.quadraticCurveTo(cx, cy + 25, cx + 5, cy + 20);
+          ctx.moveTo(cx - 11, cy + 94);
+          ctx.quadraticCurveTo(cx, cy + 104, cx + 11, cy + 94);
           ctx.stroke();
-
-          // Môi bóng hồng trầm hơi hé mềm mại
-          ctx.fillStyle = '#b35c62';
+          ctx.strokeStyle = 'rgba(218, 146, 154, 0.50)';
+          ctx.lineWidth = 2.6;
           ctx.beginPath();
-          ctx.moveTo(cx - 24, cy + 52);
-          ctx.quadraticCurveTo(cx - 10, cy + 41, cx, cy + 46);
-          ctx.quadraticCurveTo(cx + 10, cy + 41, cx + 24, cy + 52);
-          ctx.quadraticCurveTo(cx, cy + 68, cx - 24, cy + 52);
-          ctx.closePath();
-          ctx.fill();
-          // Kẽ môi hơi hé
-          ctx.fillStyle = '#6a2c32';
-          ctx.beginPath();
-          ctx.ellipse(cx, cy + 53, 12, 3.2, 0, 0, Math.PI * 2);
-          ctx.fill();
-          // Ánh bóng môi dưới
-          ctx.fillStyle = 'rgba(255, 232, 232, 0.55)';
-          ctx.beginPath();
-          ctx.ellipse(cx + 3, cy + 59, 9, 2.5, 0, 0, Math.PI * 2);
-          ctx.fill();
-
-          // 1 nốt ruồi duyên nhỏ nằm dưới khóe môi bên trái (theo góc nhìn trực diện)
-          ctx.fillStyle = '#2d1a16';
-          ctx.beginPath();
-          ctx.arc(cx - 26, cy + 66, 3.2, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(cx - 6, cy + 104);
+          ctx.quadraticCurveTo(cx, cy + 109, cx + 6, cy + 104);
+          ctx.stroke();
         } else {
-          // Nam: lông mày rậm nam tính, mắt sâu gọn (không eyeliner dày/má hồng đậm/môi bóng)
+          const cx = 256;
+          const cy = 260;
+          // Nam: giữ nguyên 100% lông mày rậm nam tính, mắt sâu gọn, nụ cười nam tính
           ctx.strokeStyle = '#241c18';
           ctx.lineWidth = 9.5;
           ctx.lineCap = 'round';
@@ -6656,9 +6724,9 @@
 
       const femaleHeadMat = new THREE.MeshStandardMaterial({
         map: createDtiFaceTexture(false),
-        emissive: '#78412d',
-        emissiveIntensity: 0.28,
-        roughness: 0.70,
+        emissive: '#a86452',
+        emissiveIntensity: 0.34,
+        roughness: 0.74,
         metalness: 0.0
       });
       const maleHeadMat = new THREE.MeshStandardMaterial({
@@ -6668,6 +6736,18 @@
         roughness: 0.72,
         metalness: 0.0
       });
+
+      // Lưu tham chiếu vật liệu để tự động bù màu ấm khi tắt/bật đèn chùm trần (chống ám xanh cực quang & tránh cháy Bloom)
+      coupleDynamicMats = {
+        femaleSkinMat,
+        femaleHeadMat,
+        warmWhiteMat,
+        sageMat,
+        bootKnitMat,
+        bowWineMat,
+        femaleHairMat,
+        femaleHairInnerMat
+      };
 
       const treeTargetWorld = new THREE.Vector3(0, CONFIG.treeHeight * 0.45, 0);
       sofaCoupleAnim = [];
@@ -6801,18 +6881,17 @@
           skirtGeo.computeVertexNormals();
           person.add(new THREE.Mesh(skirtGeo, mossClothMat));
 
-          // Lớp lót tối kín bên trong gấu váy để nhìn góc thấp/nghiêng không thấy rỗng xuyên thấu
+          // Lớp lót xanh rêu cực sẫm thu gọn lọt hẳn sâu bên trong lòng váy (TUYỆT ĐỐI không thò khối đen ra dưới gấu váy)
           const skirtLiningMat = new THREE.MeshStandardMaterial({
-            color: '#0e2012',
-            roughness: 0.96,
+            color: '#112616',
+            roughness: 0.94,
             metalness: 0,
             side: THREE.DoubleSide
           });
-          const liningGeo = new THREE.CylinderGeometry(0.155, 0.24, 0.14, 24, 1, false);
-          liningGeo.scale(1.06, 1.0, 1.45);
+          const liningGeo = new THREE.CylinderGeometry(0.135, 0.175, 0.085, 20, 1, false);
+          liningGeo.scale(0.95, 1.0, 1.05);
           const liningMesh = new THREE.Mesh(liningGeo, skirtLiningMat);
-          liningMesh.position.set(0, 0.095, 0.14);
-          liningMesh.rotation.x = 0.22;
+          liningMesh.position.set(0, 0.145, 0.045);
           person.add(liningMesh);
         } else {
           // Thắt lưng đen mờ gọn cho quần âu Nam
@@ -6844,41 +6923,45 @@
           fTorso.scale.set(1.10, 1.0, 0.88);
           upperBody.add(fTorso);
 
-          // Nơ cổ màu #722F37 (BOW_WINE) ngay dưới cổ
+          // Nơ ruy-băng 3D ĐẶC KHỐI màu #722F37 (BOW_WINE) ngay dưới cổ áo (bỏ hoàn toàn kiểu vòng rỗng gọng kính)
           const bowGroup = new THREE.Group();
-          bowGroup.position.set(0, 0.695, 0.092);
+          bowGroup.position.set(0, 0.692, 0.098);
           for (const s of [-1, 1]) {
-            const loopC = new THREE.CatmullRomCurve3([
-              new THREE.Vector3(0, 0, 0),
-              new THREE.Vector3(s * 0.055, 0.036, 0.022),
-              new THREE.Vector3(s * 0.095, 0.005, 0.012),
-              new THREE.Vector3(s * 0.060, -0.032, 0.010),
-              new THREE.Vector3(0, -0.004, 0)
-            ]);
-            const loop = new THREE.Mesh(new THREE.TubeGeometry(loopC, 14, 0.016, 7, false), bowWineMat);
-            loop.scale.set(1, 1, 0.55);
-            bowGroup.add(loop);
-            const tail = new THREE.Mesh(createBeveledBox(0.026, 0.085, 0.008, 0.003), bowWineMat);
-            tail.position.set(s * 0.028, -0.055, 0.008);
+            // 2 cánh nơ đặc phồng mềm chụm khít vào nút thắt
+            const wing = new THREE.Mesh(new THREE.SphereGeometry(0.046, 14, 10), bowWineMat);
+            wing.scale.set(1.28, 0.72, 0.36);
+            wing.position.set(s * 0.052, 0.004, 0.004);
+            wing.rotation.z = s * 0.16;
+            wing.rotation.y = -s * 0.14;
+            bowGroup.add(wing);
+            // Đuôi ruy-băng đặc ngắn rủ mềm ôm sát trước cổ áo
+            const tail = new THREE.Mesh(createBeveledBox(0.028, 0.080, 0.010, 0.004), bowWineMat);
+            tail.position.set(s * 0.026, -0.048, 0.005);
             tail.rotation.z = s * 0.24;
             bowGroup.add(tail);
           }
-          const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), bowWineMat);
-          bowKnot.scale.set(1.1, 0.9, 0.7);
+          // Nút thắt giữa đặc
+          const bowKnot = new THREE.Mesh(createBeveledBox(0.032, 0.028, 0.024, 0.008), bowWineMat);
+          bowKnot.position.set(0, 0.002, 0.012);
           bowGroup.add(bowKnot);
           upperBody.add(bowGroup);
 
-          // Họa tiết nơ nhỏ sắc nét màu #722F37 ngay giữa ngực trên áo trắng
+          // Họa tiết nơ mini sắc nét màu #722F37 ngay giữa ngực áo trắng (đọc rõ dáng nơ thay vì chấm nhỏ)
           const chestEmb = new THREE.Group();
-          chestEmb.position.set(0, 0.565, 0.145);
+          chestEmb.position.set(0, 0.555, 0.148);
           for (const s of [-1, 1]) {
-            const eWing = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), bowWineMat);
-            eWing.scale.set(1.3, 0.75, 0.35);
-            eWing.position.x = s * 0.017;
+            const eWing = new THREE.Mesh(new THREE.SphereGeometry(0.020, 10, 8), bowWineMat);
+            eWing.scale.set(1.32, 0.72, 0.32);
+            eWing.position.set(s * 0.021, 0, 0);
+            eWing.rotation.z = s * 0.14;
             chestEmb.add(eWing);
+            const eTail = new THREE.Mesh(createBeveledBox(0.011, 0.028, 0.006, 0.002), bowWineMat);
+            eTail.position.set(s * 0.011, -0.018, 0);
+            eTail.rotation.z = s * 0.26;
+            chestEmb.add(eTail);
           }
-          const eMid = new THREE.Mesh(new THREE.SphereGeometry(0.010, 8, 6), bowWineMat);
-          eMid.scale.set(1, 1, 0.45);
+          const eMid = new THREE.Mesh(createBeveledBox(0.014, 0.014, 0.010, 0.004), bowWineMat);
+          eMid.position.z = 0.003;
           chestEmb.add(eMid);
           upperBody.add(chestEmb);
         } else {
@@ -6920,9 +7003,19 @@
           mBow.add(mKnot);
           upperBody.add(mBow);
 
-          const mEmblem = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), bowWineMat);
-          mEmblem.scale.set(1.25, 0.8, 0.35);
-          mEmblem.position.set(-0.105, 0.565, 0.165);
+          // Biểu tượng nơ/huy hiệu mini sắc nét màu #722F37 trên ngực trái đồng bộ áo nữ
+          const mEmblem = new THREE.Group();
+          mEmblem.position.set(-0.105, 0.565, 0.168);
+          for (const s of [-1, 1]) {
+            const mw = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), bowWineMat);
+            mw.scale.set(1.30, 0.72, 0.32);
+            mw.position.x = s * 0.018;
+            mw.rotation.z = s * 0.12;
+            mEmblem.add(mw);
+          }
+          const mMid = new THREE.Mesh(createBeveledBox(0.012, 0.012, 0.009, 0.003), bowWineMat);
+          mMid.position.z = 0.002;
+          mEmblem.add(mMid);
           upperBody.add(mEmblem);
         }
 
@@ -6942,22 +7035,42 @@
         headGroup.rotation.x = -0.05;
         upperBody.add(headGroup);
 
-        // Đầu oval mượt (xoay -PI/2 để tâm u=0.5 của CanvasTexture hướng chính diện +Z)
-        const headGeo = new THREE.SphereGeometry(isMale ? 0.195 : 0.188, 28, 22);
+        // Đầu mượt (Nữ: phom baby face bầu bĩnh má tròn thu gọn nhẹ về cằm bo tròn; Nam: giữ nguyên 100%)
+        const headGeo = new THREE.SphereGeometry(isMale ? 0.195 : 0.192, 32, 24);
+        if (!isMale) {
+          const hp = headGeo.attributes.position;
+          for (let i = 0; i < hp.count; i++) {
+            let x = hp.getX(i);
+            let y = hp.getY(i);
+            let z = hp.getZ(i);
+            const ny = y / 0.192; // -1 (cằm) .. +1 (đỉnh đầu)
+            // Hai bầu má tròn đầy ở nửa dưới (-0.55 .. +0.05), thu gọn nhẹ mềm mại về cằm bo tròn
+            const cheekBulge = Math.exp(-Math.pow((ny + 0.24) / 0.34, 2));
+            const chinTaper = ny < -0.58 ? 1 - ((-0.58 - ny) / 0.42) * 0.14 : 1.0;
+            const sideExpand = (1.0 + 0.085 * cheekBulge) * chinTaper;
+            // Lưu ý: headMesh sẽ xoay y = -PI/2 nên trục X cục bộ của sphere hướng +Z (mặt trước), trục Z cục bộ hướng sang 2 má
+            z *= sideExpand;
+            if (x > 0) x *= (1.0 + 0.03 * cheekBulge);
+            hp.setXYZ(i, x, y, z);
+          }
+          headGeo.computeVertexNormals();
+        }
         const headMesh = new THREE.Mesh(headGeo, isMale ? maleHeadMat : femaleHeadMat);
         headMesh.rotation.y = -Math.PI / 2;
-        headMesh.scale.set(isMale ? 0.96 : 0.94, 1.12, isMale ? 0.98 : 0.95);
+        headMesh.scale.set(isMale ? 0.96 : 1.01, isMale ? 1.12 : 1.04, isMale ? 0.98 : 0.96);
         headGroup.add(headMesh);
 
-        // 2 dải mí mắt mỏng cùng màu da phủ xuống khi chớp mắt độc lập
+        // 2 dải mí mắt mỏng cùng màu da phủ xuống kín toàn bộ mắt khi chớp mắt độc lập
         const eyelids = [];
-        const lidGeo = new THREE.SphereGeometry(isMale ? 0.197 : 0.190, 12, 8, -0.26, 0.52, 1.38, 0.24);
+        const lidGeo = isMale
+          ? new THREE.SphereGeometry(0.197, 12, 8, -0.26, 0.52, 1.38, 0.24)
+          : new THREE.SphereGeometry(0.199, 16, 10, Math.PI - 0.24, 0.48, 1.44, 0.46);
         for (const s of [-1, 1]) {
           const lidPivot = new THREE.Group();
-          lidPivot.position.set(s * 0.056, 0.032, 0.008);
+          lidPivot.position.set(isMale ? s * 0.056 : 0, isMale ? 0.032 : 0.012, isMale ? 0.008 : 0.006);
           const lidMesh = new THREE.Mesh(lidGeo, skinMat);
-          lidMesh.rotation.y = -Math.PI / 2 + s * 0.24;
-          lidMesh.scale.set(isMale ? 0.96 : 0.94, 1.12, isMale ? 0.98 : 0.95);
+          lidMesh.rotation.y = -Math.PI / 2 + s * (isMale ? 0.24 : 0.34);
+          lidMesh.scale.set(isMale ? 0.96 : 1.03, isMale ? 1.12 : 1.05, isMale ? 0.98 : 0.98);
           lidPivot.add(lidMesh);
           lidPivot.scale.y = 0.02;
           lidPivot.visible = false;
@@ -6965,57 +7078,144 @@
           eyelids.push(lidPivot);
         }
 
-        // 4) Tóc chi tiết mượt (Nữ: nâu đỏ gợn sóng dài để lộ rõ đôi mắt glam; Nam: tóc ngắn đen tỉa gọn trên trán)
+        // 4) Tóc chi tiết mượt (Nữ: nâu đỏ đồng ấm gợn sóng dài, rẽ ngôi lộ trán, KHÔNG mái/nón/nơ; Nam: Textured Crop giữ nguyên)
         if (!isMale) {
-          const fHairCrown = new THREE.Mesh(
-            new THREE.SphereGeometry(0.196, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.35),
-            femaleHairMat
+          // Lớp nền ôm kín phía sau đầu & hai bên thái dương (để hở hoàn toàn vầng trán và khuôn mặt tại phi = PI)
+          const fBackCap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.200, 26, 20, -Math.PI * 0.68, Math.PI * 1.36, 0.06, Math.PI * 0.78),
+            femaleHairInnerMat
           );
-          fHairCrown.scale.set(1.01, 1.12, 1.02);
-          fHairCrown.position.set(0, 0.036, -0.025);
-          fHairCrown.rotation.x = -0.24;
-          headGroup.add(fHairCrown);
+          fBackCap.rotation.y = -Math.PI / 2;
+          fBackCap.scale.set(1.04, 1.07, 1.02);
+          fBackCap.position.set(0, 0.010, -0.014);
+          headGroup.add(fBackCap);
 
-          // 14 lọn tóc gợn sóng uốn mềm mại (ôm hai má, rủ trước vai và sau lưng không xuyên tựa ghế)
-          const addWaveLock = (pts, rad) => {
-            const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-            headGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 18, rad, 8, false), femaleHairMat));
-          };
+          // Lớp cầu nối đỉnh đầu kín mượt (tránh khe chữ V hở da đầu ở ngôi giữa)
+          const fCrownBridge = new THREE.Mesh(
+            new THREE.SphereGeometry(0.192, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.34),
+            femaleHairInnerMat
+          );
+          fCrownBridge.scale.set(0.98, 0.92, 1.02);
+          fCrownBridge.position.set(0, 0.045, -0.018);
+          fCrownBridge.rotation.x = -0.14;
+          headGroup.add(fCrownBridge);
+
+          // 2 mái vòm rẽ ngôi giữa mềm mại trên đỉnh đầu (khít tự nhiên, lộ rõ vầng trán, không che mắt)
           for (const s of [-1, 1]) {
-            // Mái rẽ mềm ôm má
-            addWaveLock([
-              [s * 0.04, 0.19, 0.10],
-              [s * 0.14, 0.13, 0.145],
-              [s * 0.19, -0.02, 0.115],
-              [s * 0.20, -0.22, 0.085],
-              [s * 0.18, -0.44, 0.075],
-              [s * 0.21, -0.62, 0.055]
-            ], 0.048);
-            // Lọn sóng phụ rủ trước vai
-            addWaveLock([
-              [s * 0.09, 0.16, 0.04],
-              [s * 0.21, 0.02, 0.045],
-              [s * 0.24, -0.18, 0.02],
-              [s * 0.22, -0.40, 0.03],
-              [s * 0.25, -0.58, 0.01]
-            ], 0.052);
-            // Lọn sóng hông sau
-            addWaveLock([
-              [s * 0.12, 0.12, -0.08],
-              [s * 0.22, -0.08, -0.12],
-              [s * 0.20, -0.32, -0.14],
-              [s * 0.23, -0.54, -0.13]
-            ], 0.056);
+            const partDome = new THREE.Mesh(
+              new THREE.SphereGeometry(0.146, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
+              femaleHairMat
+            );
+            partDome.scale.set(0.88, 0.72, 1.14);
+            partDome.position.set(s * 0.064, 0.128, -0.012);
+            partDome.rotation.z = -s * 0.32;
+            partDome.rotation.x = -0.18;
+            headGroup.add(partDome);
           }
-          // 4 lọn sóng dài phủ mượt sau lưng (cách tựa lưng sofa an toàn)
-          for (const bx of [-0.12, -0.04, 0.04, 0.12]) {
-            addWaveLock([
-              [bx, 0.12, -0.15],
-              [bx * 1.15, -0.08, -0.185],
-              [bx * 1.05, -0.32, -0.175],
-              [bx * 1.2, -0.56, -0.16]
-            ], 0.058);
+
+          // Helper dựng dải tóc gợn sóng bản rộng dẹt thuôn nhọn dần về ngọn (KHÔNG phải ống tròn cứng)
+          const addWavyHairRibbon = (ctrlPts, widthBase, thickBase, waveAmpX, waveAmpZ, waveFreq, phase, mat) => {
+            const curve = new THREE.CatmullRomCurve3(ctrlPts.map((p) => new THREE.Vector3(...p)));
+            const segs = 28;
+            const ringPts = 10;
+            const pos = [];
+            const uvs = [];
+            const idx = [];
+            const upRef = new THREE.Vector3(0, 0, 1);
+            for (let i = 0; i <= segs; i++) {
+              const t = i / segs;
+              const p = curve.getPoint(t);
+              const tang = curve.getTangent(t).normalize();
+              // Uốn sóng sin tự nhiên theo cả trục X và Z (mạnh dần từ thái dương xuống ngọn)
+              const waveEnv = Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.85);
+              const wx = Math.sin(t * Math.PI * waveFreq + phase) * waveAmpX * waveEnv;
+              const wz = Math.cos(t * Math.PI * waveFreq + phase * 0.7) * waveAmpZ * waveEnv;
+              const center = p.clone().add(new THREE.Vector3(wx, 0, wz));
+
+              let side = new THREE.Vector3().crossVectors(tang, upRef);
+              if (side.lengthSq() < 0.001) side.set(1, 0, 0);
+              side.normalize();
+              const norm = new THREE.Vector3().crossVectors(side, tang).normalize();
+
+              // Thuôn mềm ở gốc & vuốt nhọn tự nhiên về ngọn
+              const taper = Math.sin(Math.pow(1 - t, 0.75) * Math.PI * 0.5) * (0.72 + 0.28 * Math.min(1, t * 4));
+              const w = widthBase * Math.max(0.14, taper);
+              const th = thickBase * Math.max(0.18, taper);
+
+              for (let j = 0; j <= ringPts; j++) {
+                const a = (j / ringPts) * Math.PI * 2;
+                const ca = Math.cos(a);
+                const sa = Math.sin(a);
+                const vx = center.x + side.x * ca * w + norm.x * sa * th;
+                const vy = center.y + side.y * ca * w + norm.y * sa * th;
+                const vz = center.z + side.z * ca * w + norm.z * sa * th;
+                pos.push(vx, vy, vz);
+                uvs.push(j / ringPts, t * 2.2);
+              }
+            }
+            for (let i = 0; i < segs; i++) {
+              for (let j = 0; j < ringPts; j++) {
+                const a = i * (ringPts + 1) + j;
+                const b = a + ringPts + 1;
+                idx.push(a, b, a + 1, b, b + 1, a + 1);
+              }
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            geo.setIndex(idx);
+            geo.computeVertexNormals();
+            headGroup.add(new THREE.Mesh(geo, mat));
+          };
+
+          // Nhiều tầng dải tóc gợn sóng ôm hai bên má (không che mắt to), rủ mềm qua vai & lưng (an toàn với sofa và vai nam)
+          for (const s of [-1, 1]) {
+            const xLimit = s < 0 ? 0.90 : 1.0; // Bên phía chồng (-X) giữ gọn hơn 10% để tuyệt đối không chạm vai chồng
+            // Tầng 1: dải sóng chính rẽ ngôi ôm nhẹ ngoài gò má, buông dài qua vai xuống trước ngực/tay áo trắng
+            addWavyHairRibbon([
+              [s * 0.025, 0.205, 0.095],
+              [s * 0.145 * xLimit, 0.145, 0.132],
+              [s * 0.205 * xLimit, 0.005, 0.108],
+              [s * 0.215 * xLimit, -0.19, 0.088],
+              [s * 0.195 * xLimit, -0.40, 0.078],
+              [s * 0.210 * xLimit, -0.60, 0.058]
+            ], 0.068, 0.026, s * 0.024, 0.018, 3.2, s > 0 ? 0.3 : 1.7, femaleHairMat);
+
+            // Tầng 2: dải sóng mềm phủ bên ngoài thái dương rủ ngang vai trước
+            addWavyHairRibbon([
+              [s * 0.065, 0.190, 0.045],
+              [s * 0.195 * xLimit, 0.085, 0.052],
+              [s * 0.238 * xLimit, -0.10, 0.032],
+              [s * 0.232 * xLimit, -0.32, 0.036],
+              [s * 0.248 * xLimit, -0.56, 0.015]
+            ], 0.076, 0.030, s * 0.028, 0.020, 3.6, s > 0 ? 1.4 : 0.4, femaleHairMat);
+
+            // Tầng 3: dải sóng hông sau xòe bồng bềnh sau vai
+            addWavyHairRibbon([
+              [s * 0.095, 0.155, -0.055],
+              [s * 0.215 * xLimit, -0.02, -0.095],
+              [s * 0.228 * xLimit, -0.25, -0.118],
+              [s * 0.235 * xLimit, -0.49, -0.115],
+              [s * 0.220 * xLimit, -0.64, -0.105]
+            ], 0.082, 0.032, s * 0.026, 0.016, 3.0, s > 0 ? 2.1 : 0.9, femaleHairInnerMat);
           }
+
+          // Tầng sau lưng dày bồng bềnh (giữ z >= -0.205 để cách tựa lưng sofa an toàn)
+          const backStrands = [
+            { x: -0.135, ph: 0.2, mat: femaleHairInnerMat },
+            { x: -0.052, ph: 1.5, mat: femaleHairMat },
+            { x:  0.052, ph: 2.6, mat: femaleHairMat },
+            { x:  0.135, ph: 0.9, mat: femaleHairInnerMat }
+          ];
+          backStrands.forEach(({ x, ph, mat }) => {
+            addWavyHairRibbon([
+              [x * 0.72, 0.145, -0.135],
+              [x * 1.06, -0.04, -0.175],
+              [x * 1.02, -0.26, -0.172],
+              [x * 1.12, -0.48, -0.162],
+              [x * 1.06, -0.64, -0.150]
+            ], 0.084, 0.032, 0.022, 0.014, 3.1, ph, mat);
+          });
         } else {
           // Kiểu tóc Nam mới: Textured Crop / Modern Caesar tóc thẳng nâu espresso đậm + High-Mid Skin Fade (KHÔNG xoăn, KHÔNG râu)
           // 1) Lớp skin fade ôm sát toàn bộ đỉnh, thái dương, quanh tai & sau gáy (lấp kín 100% lỗi hở thái dương)
@@ -11520,6 +11720,18 @@
       warmFrontFill.intensity = BASE_WARM_FILL_INTENSITY + ceilingLightBlend * 0.52;
       if (chandelierBulbMat) {
         chandelierBulbMat.emissiveIntensity = ceilingLightBlend * 0.82;
+      }
+      if (coupleDynamicMats) {
+        // Tự động hạ emissive bù ấm khi đèn chùm trần BẬT để không bị cháy sáng Bloom, tăng vừa phải khi TẮT để khử sạch ám xanh cực quang
+        coupleDynamicMats.femaleSkinMat.emissiveIntensity = THREE.MathUtils.lerp(0.36, 0.22, ceilingLightBlend);
+        coupleDynamicMats.femaleHeadMat.emissiveIntensity = THREE.MathUtils.lerp(0.34, 0.20, ceilingLightBlend);
+        coupleDynamicMats.warmWhiteMat.emissiveIntensity = THREE.MathUtils.lerp(0.38, 0.20, ceilingLightBlend);
+        const sageEm = THREE.MathUtils.lerp(0.26, 0.12, ceilingLightBlend);
+        coupleDynamicMats.sageMat.emissiveIntensity = sageEm;
+        coupleDynamicMats.bootKnitMat.emissiveIntensity = sageEm;
+        coupleDynamicMats.bowWineMat.emissiveIntensity = THREE.MathUtils.lerp(0.34, 0.22, ceilingLightBlend);
+        coupleDynamicMats.femaleHairMat.emissiveIntensity = THREE.MathUtils.lerp(0.24, 0.12, ceilingLightBlend);
+        coupleDynamicMats.femaleHairInnerMat.emissiveIntensity = THREE.MathUtils.lerp(0.20, 0.10, ceilingLightBlend);
       }
       if (wallSwitchRefs) {
         wallSwitchRefs.ceilingPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, ceilingLightBlend);
