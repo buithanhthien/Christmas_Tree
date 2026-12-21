@@ -2425,30 +2425,34 @@
       garlandBerries.instanceMatrix.needsUpdate = true;
       roomGroup.add(garlandBerries);
 
-      // --- Rèm lửng vải nhung đỏ đô trầm lì + thanh treo đồng thau xỉn + tay giữ rèm gắn tường ---
+      // --- Rèm lửng rộng bản trung tính ấm (vén cong bất đối xứng, xếp ly đầu, thanh treo dày không chốt giữa) ---
+      const CURTAIN_BASE_COLOR = '#9e8f7b'; // Kem be cát ấm (dễ chỉnh 1 chỗ)
+      const CURTAIN_SHADOW_COLOR = '#3f342a';
       const frontWallZ = CONFIG.livingRoom.frontWallZ;
-      const rodY = 8.04;                 // Cao hơn đỉnh vòm cửa sổ (7.70) & vòng lá, gọn dưới dầm trần (8.20)
-      const rodZ = frontWallZ + 0.36;
-      const rodHalfSpan = 5.06;          // Rộng hơn khung vòm (±3.30) để phô trọn cửa sổ cực quang & sao đỉnh cây
-      const curtainTopY = rodY - 0.075;
-      const curtainBottomY = 0.96;       // Dài qua mép trên phào ngang (1.48), lửng gọn trên sàn
+      const rodRadius = 0.068;              // Dày ~1.9x thanh cũ
+      const rodY = 8.24;                    // Nâng cao thoáng trên đỉnh lá thông vòm (7.95), gọn dưới trần (8.50)
+      const rodZ = frontWallZ + 0.44;       // Tách rõ khỏi phào tường & vòng lá thông, không xuyên cắt
+      const curtainW = 1.94;                // Rộng bản (~+39% so với 1.40 cũ)
+      const curtainInnerAbsX = 3.34;        // Mép trong ôm ngoài khung vòm & vòng lá, mở trọn cực quang + sao đỉnh
+      const curtainOuterAbsX = curtainInnerAbsX + curtainW; // 5.28
+      const rodHalfSpan = 5.58;             // Tổng chiều dài thanh treo = 11.16
+      const curtainTopY = rodY - 0.115;     // Bắt sát đáy khuyên đồng lớn
+      const curtainBottomY = 0.94;          // Rèm lửng rủ qua mép trên phào ngang (1.48), không chạm sàn
       const curtainH = curtainTopY - curtainBottomY;
-      const curtainW = 1.40;
-      const curtainOuterAbsX = 4.78;     // Mép trong tại ±3.38, nằm hoàn toàn ngoài khung vòm & vòng lá
-      const vTie = 0.58;
+      const vTie = 0.60;
       const tieY = curtainTopY - vTie * curtainH;
 
       const brassRodMat = new THREE.MeshStandardMaterial({
-        color: '#8f7245',
-        emissive: '#261b0b',
-        emissiveIntensity: 0.12,
-        roughness: 0.46,
-        metalness: 0.76
+        color: '#8b6d3f',
+        emissive: '#221709',
+        emissiveIntensity: 0.10,
+        roughness: 0.44,
+        metalness: 0.78
       });
 
-      // Thanh treo ngang liền mạch + 2 đầu bịt trang trí (finials) + 3 giá đỡ gắn sát tường
+      // 1) Thanh treo ngang dày liền mạch + 2 đầu bịt tiện khối chắc chắn + CHỈ 2 giá đỡ tường hai đầu (bỏ chốt giữa)
       const curtainRod = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.036, 0.036, rodHalfSpan * 2, 16),
+        new THREE.CylinderGeometry(rodRadius, rodRadius, rodHalfSpan * 2, 20),
         brassRodMat
       );
       curtainRod.rotation.z = Math.PI / 2;
@@ -2456,157 +2460,247 @@
       roomGroup.add(curtainRod);
 
       for (const side of [-1, 1]) {
-        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.045, 14), brassRodMat);
-        collar.rotation.z = Math.PI / 2;
-        collar.position.set(side * (rodHalfSpan + 0.02), rodY, rodZ);
-        roomGroup.add(collar);
-        const finial = new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 12), brassRodMat);
-        finial.scale.set(1.22, 0.96, 0.96);
-        finial.position.set(side * (rodHalfSpan + 0.115), rodY, rodZ);
-        roomGroup.add(finial);
+        const collarA = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.055, 16), brassRodMat);
+        collarA.rotation.z = Math.PI / 2;
+        collarA.position.set(side * (rodHalfSpan + 0.028), rodY, rodZ);
+        roomGroup.add(collarA);
+        const finialBall = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), brassRodMat);
+        finialBall.scale.set(1.18, 0.96, 0.96);
+        finialBall.position.set(side * (rodHalfSpan + 0.145), rodY, rodZ);
+        roomGroup.add(finialBall);
+        const finialTip = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), brassRodMat);
+        finialTip.position.set(side * (rodHalfSpan + 0.275), rodY, rodZ);
+        roomGroup.add(finialTip);
       }
 
       const bracketDepth = rodZ - (frontWallZ + 0.025);
-      for (const bx of [-4.88, 0, 4.88]) {
-        const backplate = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.082, 0.03, 14), brassRodMat);
+      for (const bx of [-5.40, 5.40]) {
+        const backplate = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.125, 0.038, 16), brassRodMat);
         backplate.rotation.x = Math.PI / 2;
         backplate.position.set(bx, rodY, frontWallZ + 0.025);
         roomGroup.add(backplate);
-        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, bracketDepth, 10), brassRodMat);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, bracketDepth, 12), brassRodMat);
         arm.rotation.x = Math.PI / 2;
         arm.position.set(bx, rodY, frontWallZ + 0.025 + bracketDepth * 0.5);
         roomGroup.add(arm);
-        const cradle = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.015, 8, 16), brassRodMat);
+        const cradle = new THREE.Mesh(new THREE.TorusGeometry(rodRadius + 0.022, 0.022, 10, 18), brassRodMat);
         cradle.rotation.y = Math.PI / 2;
         cradle.position.set(bx, rodY, rodZ);
         roomGroup.add(cradle);
       }
 
-      // Texture vải nhung đỏ đô trầm lì + nếp đổ bóng dọc mềm + viền gấu may phía dưới
-      const curtainCanvas = document.createElement('canvas');
-      curtainCanvas.width = 256;
-      curtainCanvas.height = 512;
-      const curtainCtx = curtainCanvas.getContext('2d');
-      const curtainRng = createSeededRandom(6419);
-      curtainCtx.fillStyle = '#621b21';
-      curtainCtx.fillRect(0, 0, 256, 512);
-      for (let x = 0; x < 256; x++) {
-        const u = x / 256;
-        const shade = 0.5 + 0.5 * Math.cos(u * Math.PI * 11);
-        const r = Math.round(76 + shade * 38);
-        const g = Math.round(20 + shade * 14);
-        const b = Math.round(25 + shade * 16);
-        curtainCtx.fillStyle = `rgb(${r},${g},${b})`;
-        curtainCtx.fillRect(x, 0, 1, 512);
+      // 2) Texture vân vải lanh/bố dệt mịn trung tính (KHÔNG vẽ sọc kẻ cứng — bóng nếp hoàn toàn bằng 3D + vertex color)
+      const weaveCanvas = document.createElement('canvas');
+      weaveCanvas.width = 256;
+      weaveCanvas.height = 256;
+      const wCtx = weaveCanvas.getContext('2d');
+      const wRng = createSeededRandom(8241);
+      wCtx.fillStyle = '#e8e2d8';
+      wCtx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 4) {
+        wCtx.fillStyle = y % 8 === 0 ? 'rgba(90, 74, 58, 0.07)' : 'rgba(255, 250, 240, 0.06)';
+        wCtx.fillRect(0, y, 256, 2);
       }
-      for (let i = 0; i < 2400; i++) {
-        curtainCtx.fillStyle = curtainRng() > 0.5 ? 'rgba(255, 224, 198, 0.032)' : 'rgba(18, 6, 8, 0.055)';
-        curtainCtx.fillRect(curtainRng() * 256, curtainRng() * 512, 2, 3);
+      for (let x = 0; x < 256; x += 4) {
+        wCtx.fillStyle = x % 8 === 0 ? 'rgba(85, 68, 52, 0.06)' : 'rgba(255, 250, 240, 0.05)';
+        wCtx.fillRect(x, 0, 2, 256);
       }
-      // Gấu rèm may mảnh phía dưới (tránh cảm giác cắt cụt)
-      curtainCtx.fillStyle = 'rgba(38, 10, 14, 0.42)';
-      curtainCtx.fillRect(0, 488, 256, 24);
-      curtainCtx.fillStyle = 'rgba(176, 134, 88, 0.24)';
-      curtainCtx.fillRect(0, 487, 256, 2);
+      for (let i = 0; i < 2800; i++) {
+        wCtx.fillStyle = wRng() > 0.5 ? 'rgba(255, 248, 236, 0.055)' : 'rgba(55, 42, 30, 0.065)';
+        wCtx.fillRect(wRng() * 256, wRng() * 256, 2, 2);
+      }
+      const curtainWeaveTex = new THREE.CanvasTexture(weaveCanvas);
+      curtainWeaveTex.colorSpace = THREE.SRGBColorSpace;
+      curtainWeaveTex.wrapS = THREE.RepeatWrapping;
+      curtainWeaveTex.wrapT = THREE.RepeatWrapping;
+      curtainWeaveTex.repeat.set(3.5, 9.0);
 
-      const curtainTexture = new THREE.CanvasTexture(curtainCanvas);
-      curtainTexture.colorSpace = THREE.SRGBColorSpace;
       const curtainMaterial = new THREE.MeshStandardMaterial({
-        map: curtainTexture,
+        map: curtainWeaveTex,
         color: '#ffffff',
-        emissive: '#2c0b0e',
-        emissiveIntensity: 0.18,
-        roughness: 0.90,
-        metalness: 0.02,
+        vertexColors: true,
+        roughness: 0.92,
+        metalness: 0.01,
         side: THREE.DoubleSide
       });
 
-      function createVelvetCurtain(sideSign) {
+      const cordMat = new THREE.MeshStandardMaterial({
+        color: '#cbb692',
+        roughness: 0.84,
+        metalness: 0.04
+      });
+      const cordAccentMat = new THREE.MeshStandardMaterial({
+        color: '#9e804c',
+        roughness: 0.62,
+        metalness: 0.35
+      });
+
+      const baseCol = new THREE.Color(CURTAIN_BASE_COLOR);
+      const shadowCol = new THREE.Color(CURTAIN_SHADOW_COLOR);
+      const auroraTintCol = new THREE.Color('#7fa3ad');
+      const warmTintCol = new THREE.Color('#c2a376');
+      const tmpCol = new THREE.Color();
+
+      function createDrapedNeutralCurtain(sideSign) {
         const outerX = sideSign * curtainOuterAbsX;
-        const cols = 28;
-        const rows = 36;
+        const segU = 44;
+        const segV = 44;
         const positions = [];
         const uvs = [];
+        const colors = [];
         const indices = [];
-        const cinchWidthRatio = 0.48;
+        const waistRatio = 0.34; // Mép trong dạt hẳn về tường ngoài tại điểm buộc (chỉ còn 34% bản rộng)
+        const phaseShift = sideSign < 0 ? 0.0 : 1.35;
 
-        for (let row = 0; row <= rows; row++) {
-          const v = row / rows;
-          const y = curtainTopY - v * curtainH;
-          const cinch = Math.exp(-Math.pow((v - vTie) / 0.21, 2));
-          const flare = Math.pow(Math.max(0, (v - vTie) / (1 - vTie)), 1.45) * 0.07;
-          const widthScale = 1.0 - (1.0 - cinchWidthRatio) * cinch + flare;
-          const foldAmp = 0.068 * (1.0 - 0.36 * cinch) + 0.012 * v;
+        const evalCurtainPoint = (u, v) => {
+          // Biên ngoài (u=0) gần thẳng đứng; biên trong (u=1) lượn cong vòng cung mềm dạt sang tường ngoài rồi bung mở xuống gấu
+          let widthScale;
+          if (v <= vTie) {
+            const tUp = v / vTie;
+            const pull = Math.pow(Math.sin(tUp * Math.PI * 0.5), 1.38);
+            widthScale = 1.0 - (1.0 - waistRatio) * pull;
+          } else {
+            const tDn = (v - vTie) / (1.0 - vTie);
+            const release = Math.pow(tDn, 0.88);
+            widthScale = waistRatio + (0.60 - waistRatio) * release;
+          }
+          const outerGravitySway = Math.pow(v, 1.5) * 0.035;
+          const x = outerX + sideSign * outerGravitySway - sideSign * (u * curtainW * widthScale);
 
-          for (let col = 0; col <= cols; col++) {
-            const u = col / cols; // 0 = mép ngoài, 1 = mép trong phía cửa sổ
-            const x = outerX - sideSign * (u * curtainW * widthScale);
-            const primaryFold = Math.cos(u * Math.PI * 11) * foldAmp;
-            const softWave = Math.sin(u * Math.PI * 5 + v * 1.8) * 0.018 * (1.0 - 0.45 * cinch);
-            const waistBulge = Math.sin(u * Math.PI) * 0.045 * cinch;
-            const z = rodZ + primaryFold + softWave + waistBulge;
-            positions.push(x, y, z);
+          // Đa sóng điều hòa lệch tần số & biên độ (nếp sâu-nông, rộng-hẹp tự nhiên, không đều tăm tắp)
+          const rawWave =
+            0.54 * Math.cos(u * Math.PI * 7.2 + 0.35 + phaseShift) +
+            0.30 * Math.sin(u * Math.PI * 11.5 - 0.8 + v * 0.45 + phaseShift) +
+            0.22 * Math.cos(u * Math.PI * 4.1 + 1.4 - v * 0.35) +
+            0.12 * Math.sin(u * Math.PI * 16.2 + 0.2);
+
+          const cinchFactor = Math.exp(-Math.pow((v - vTie) / 0.13, 2));
+          const headerPinch = Math.exp(-Math.pow(v / 0.055, 2));
+          const foldAmp = 0.105 * (1.0 - 0.52 * cinchFactor) + 0.028 * headerPinch + 0.018 * v;
+          const foldZ = rawWave * foldAmp;
+
+          // Phồng nhẹ (billow) phía trên dây buộc do trọng lực vải gom chéo xuống chốt giữ
+          const billow = Math.exp(-Math.pow((v - (vTie - 0.11)) / 0.15, 2)) * Math.sin(u * Math.PI) * 0.115;
+          // Lực siết gọn ngay tại dây buộc + mép gập giả lập độ dày ở 2 biên
+          const edgeCurl = -0.028 * (Math.exp(-u * 18) + Math.exp(-(1 - u) * 18));
+          const waistForward = Math.sin(u * Math.PI) * 0.048 * cinchFactor;
+          const z = rodZ + foldZ + billow + waistForward + edgeCurl;
+
+          // Đường gấu dưới hơi lượn võng mềm theo nếp gấp & độ rủ chéo (không phẳng băng)
+          const hemSag = Math.pow(v, 2.2) * (0.048 * rawWave - 0.075 * u);
+          const y = curtainTopY - v * curtainH + hemSag;
+
+          return { x, y, z, rawWave, cinchFactor, headerPinch };
+        };
+
+        for (let row = 0; row <= segV; row++) {
+          const v = row / segV;
+          for (let col = 0; col <= segU; col++) {
+            const u = col / segU;
+            const p = evalCurtainPoint(u, v);
+            positions.push(p.x, p.y, p.z);
             uvs.push(u, v);
+
+            // Vertex-color AO khớp 100% độ sâu nếp gấp thực tế
+            const crest = THREE.MathUtils.clamp(0.50 + p.rawWave * 0.46, 0, 1);
+            const tieCreaseAO = 1.0 - 0.28 * p.cinchFactor;
+            const headerAO = 1.0 - 0.14 * p.headerPinch * (1.0 - crest);
+            const hemShade = v > 0.96 ? 0.88 : 1.0;
+            const shadeMix = THREE.MathUtils.clamp(crest * tieCreaseAO * headerAO * hemShade, 0, 1);
+            tmpCol.copy(shadowCol).lerp(baseCol, shadeMix);
+            // Điểm cực dịu ánh lạnh cực quang ở mép trong (gần kính) & ánh vàng ấm nhẹ ở sống vải nổi
+            const auroraWeight = Math.pow(u, 2.2) * crest * 0.14;
+            const warmWeight = crest * (1.0 - u * 0.5) * 0.14;
+            tmpCol.lerp(auroraTintCol, auroraWeight);
+            tmpCol.lerp(warmTintCol, warmWeight);
+            colors.push(tmpCol.r, tmpCol.g, tmpCol.b);
           }
         }
-        for (let row = 0; row < rows; row++) {
-          for (let col = 0; col < cols; col++) {
-            const a = row * (cols + 1) + col;
-            const b = a + cols + 1;
+        for (let row = 0; row < segV; row++) {
+          for (let col = 0; col < segU; col++) {
+            const a = row * (segU + 1) + col;
+            const b = a + segU + 1;
             indices.push(a, b, a + 1, b, b + 1, a + 1);
           }
         }
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
         geometry.setIndex(indices);
         geometry.computeVertexNormals();
-        const panel = new THREE.Mesh(geometry, curtainMaterial);
-        roomGroup.add(panel);
+        roomGroup.add(new THREE.Mesh(geometry, curtainMaterial));
 
-        // Khuyên đồng thau xỉn dọc mép trên ôm trực tiếp thanh treo & nối vào mép rèm
-        const ringCount = 8;
+        // 3) Khuyên đồng bản lớn ôm quanh thanh treo dày + kẹp nối sát đầu nếp xếp ly (9 khuyên/tấm)
+        const ringCount = 9;
         for (let i = 0; i < ringCount; i++) {
-          const u = 0.04 + (i / (ringCount - 1)) * 0.92;
-          const rx = outerX - sideSign * (u * curtainW);
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.011, 8, 16), brassRodMat);
+          const u = 0.03 + (i / (ringCount - 1)) * 0.94;
+          const topPt = evalCurtainPoint(u, 0);
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(rodRadius + 0.026, 0.015, 8, 18), brassRodMat);
           ring.rotation.y = Math.PI / 2;
-          ring.position.set(rx, rodY, rodZ);
+          ring.position.set(topPt.x, rodY, rodZ);
           roomGroup.add(ring);
-          const clip = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.04, 6), brassRodMat);
-          clip.position.set(rx, rodY - 0.068, rodZ);
+          const clipH = rodY - (rodRadius + 0.026) - curtainTopY + 0.03;
+          const clip = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, Math.max(0.035, clipH), 6), brassRodMat);
+          clip.position.set(topPt.x, curtainTopY + Math.max(0.015, clipH * 0.4), (rodZ + topPt.z) * 0.5);
           roomGroup.add(clip);
         }
 
-        // Tay giữ rèm đồng thau xỉn (holdback) gắn thẳng vào tường & ôm sát eo rèm thu gọn
-        const waistSpan = curtainW * cinchWidthRatio;
+        // 4) Bộ giữ rèm phía tường ngoài: móc chữ U đồng thau dày bắt tường + dây thừng xoắn ôm sát bó vải + 2 tua rua
+        const waistSpan = curtainW * waistRatio;
         const innerWaistX = outerX - sideSign * waistSpan;
-        const holdBaseX = outerX + sideSign * 0.04;
-        const holdBackplate = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.028, 14), brassRodMat);
-        holdBackplate.rotation.x = Math.PI / 2;
-        holdBackplate.position.set(holdBaseX, tieY, frontWallZ + 0.024);
-        roomGroup.add(holdBackplate);
+        const holdWallX = outerX + sideSign * 0.07;
 
-        const holdCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(holdBaseX, tieY, frontWallZ + 0.028),
-          new THREE.Vector3(outerX + sideSign * 0.04, tieY, rodZ + 0.03),
-          new THREE.Vector3(outerX - sideSign * (waistSpan * 0.22), tieY, rodZ + 0.115),
-          new THREE.Vector3(outerX - sideSign * (waistSpan * 0.78), tieY, rodZ + 0.112),
-          new THREE.Vector3(innerWaistX - sideSign * 0.035, tieY, rodZ + 0.055),
-          new THREE.Vector3(innerWaistX - sideSign * 0.045, tieY, rodZ - 0.035)
+        const holdFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.096, 0.034, 16), brassRodMat);
+        holdFlange.rotation.x = Math.PI / 2;
+        holdFlange.position.set(holdWallX, tieY, frontWallZ + 0.024);
+        roomGroup.add(holdFlange);
+
+        const uHookCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(holdWallX, tieY, frontWallZ + 0.028),
+          new THREE.Vector3(holdWallX, tieY, rodZ - 0.02),
+          new THREE.Vector3(outerX + sideSign * 0.04, tieY, rodZ + 0.12),
+          new THREE.Vector3(outerX - sideSign * 0.16, tieY, rodZ + 0.135)
         ]);
-        const holdArm = new THREE.Mesh(new THREE.TubeGeometry(holdCurve, 26, 0.022, 8, false), brassRodMat);
-        roomGroup.add(holdArm);
+        roomGroup.add(new THREE.Mesh(new THREE.TubeGeometry(uHookCurve, 18, 0.026, 8, false), brassRodMat));
+        const uHookKnob = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), brassRodMat);
+        uHookKnob.position.set(outerX - sideSign * 0.16, tieY, rodZ + 0.135);
+        roomGroup.add(uHookKnob);
 
-        const holdKnob = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 10), brassRodMat);
-        holdKnob.position.set(innerWaistX - sideSign * 0.045, tieY, rodZ - 0.035);
-        roomGroup.add(holdKnob);
+        // Dây thừng xoắn kép ôm chéo nhẹ sát mặt bó vải đã thu gọn, neo chặt 2 đầu vào móc chữ U
+        const tieCordPts = [
+          new THREE.Vector3(holdWallX - sideSign * 0.02, tieY + 0.03, rodZ + 0.06),
+          new THREE.Vector3(outerX - sideSign * (waistSpan * 0.25), tieY - 0.02, rodZ + 0.125),
+          new THREE.Vector3(outerX - sideSign * (waistSpan * 0.72), tieY - 0.05, rodZ + 0.115),
+          new THREE.Vector3(innerWaistX - sideSign * 0.02, tieY - 0.01, rodZ + 0.04),
+          new THREE.Vector3(outerX - sideSign * (waistSpan * 0.48), tieY + 0.03, rodZ - 0.065),
+          new THREE.Vector3(holdWallX - sideSign * 0.02, tieY + 0.02, rodZ + 0.02)
+        ];
+        const tieCordCurve = new THREE.CatmullRomCurve3(tieCordPts, false);
+        roomGroup.add(new THREE.Mesh(new THREE.TubeGeometry(tieCordCurve, 32, 0.026, 8, false), cordMat));
+        roomGroup.add(new THREE.Mesh(new THREE.TubeGeometry(tieCordCurve, 32, 0.014, 6, false), cordAccentMat));
+
+        // 2 quả tua rua (tassels) buông rủ thẳng đứng theo trọng lực từ móc chữ U phía ngoài
+        for (const tIdx of [0, 1]) {
+          const tx = holdWallX - sideSign * (0.03 + tIdx * 0.065);
+          const tz = rodZ + 0.075 + tIdx * 0.025;
+          const dropLen = 0.22 + tIdx * 0.09;
+          const tString = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, dropLen, 6), cordMat);
+          tString.position.set(tx, tieY - dropLen * 0.5, tz);
+          roomGroup.add(tString);
+          const tCollar = new THREE.Mesh(new THREE.SphereGeometry(0.030, 10, 8), brassRodMat);
+          tCollar.position.set(tx, tieY - dropLen, tz);
+          roomGroup.add(tCollar);
+          const tSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.048, 0.17, 10), cordMat);
+          tSkirt.position.set(tx, tieY - dropLen - 0.095, tz);
+          roomGroup.add(tSkirt);
+        }
       }
 
-      createVelvetCurtain(-1);
-      createVelvetCurtain(1);
+      createDrapedNeutralCurtain(-1);
+      createDrapedNeutralCurtain(1);
 
-      // --- 2 Vòng hoa Giáng sinh (wreath) dùng chung pineSprigGeo / wreathPineMats / wreathBerryMat ở trên ---
+      // --- 2 Vòng hoa Giáng sinh (wreath) dịch nhẹ ra ±6.68 để giữ khoảng thở thoáng với rèm rộng bản mới ---
       const wreathBowMat = new THREE.MeshStandardMaterial({
         color: '#8c2830',
         emissive: '#3c1115',
@@ -2617,7 +2711,7 @@
       });
 
       for (const side of [-1, 1]) {
-        const centerX = side * 5.98;
+        const centerX = side * 6.68;
         const centerY = 3.78;
         const wreathZ = frontWallZ + 0.14;
         const wreath = new THREE.Group();
