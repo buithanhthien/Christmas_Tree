@@ -3377,27 +3377,132 @@
         return lamp;
       }
       addFloorLamp(-8.25, 4.45, 0.92);
-      addContactShadow(cabinRoom, -8.35, 6.05, 0.95, 0.95);
+      // Chậu cây xanh đặt sàn tự nhiên đồng bộ với chậu cây trên nóc kệ sách (đáy khít floorY = 0, dưới ngưỡng két sắt)
+      const floorPlantGroup = new THREE.Group();
+      floorPlantGroup.position.set(-8.35, 0, 6.05);
+      cabinRoom.add(floorPlantGroup);
+      addContactShadow(cabinRoom, -8.35, 6.05, 0.92, 0.92);
 
-      const plantPotMat = new THREE.MeshStandardMaterial({ color: '#8a4b31', roughness: 0.9 });
-      addMesh(cabinRoom, new THREE.CylinderGeometry(0.26, 0.34, 0.48, 16), plantPotMat, -8.35, 0.28, 6.05);
-      addMesh(cabinRoom, new THREE.CylinderGeometry(0.36, 0.33, 0.07, 16), walnutLight, -8.35, 0.52, 6.05);
-      const plantLeafGeometry = new THREE.SphereGeometry(1, 8, 6);
-      const plantLeaves = new THREE.InstancedMesh(plantLeafGeometry, greenFabric, 16);
-      const plantDummy = new THREE.Object3D();
-      for (let i = 0; i < 16; i++) {
-        const angle = (i / 16) * Math.PI * 2;
-        plantDummy.position.set(
-          -8.35 + Math.cos(angle) * 0.30,
-          0.92 + (i % 3) * 0.10,
-          6.05 + Math.sin(angle) * 0.30
-        );
-        plantDummy.rotation.z = angle + Math.PI / 2;
-        plantDummy.scale.set(0.10, 0.34, 0.09);
-        plantDummy.updateMatrix();
-        plantLeaves.setMatrixAt(i, plantDummy.matrix);
+      const floorPotProfile = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.23, 0.0),
+        new THREE.Vector2(0.295, 0.22),
+        new THREE.Vector2(0.33, 0.41),
+        new THREE.Vector2(0.355, 0.425),
+        new THREE.Vector2(0.355, 0.48),
+        new THREE.Vector2(0.308, 0.48),
+        new THREE.Vector2(0.30, 0.42)
+      ];
+      const floorPotMat = new THREE.MeshStandardMaterial({
+        color: '#7d4a36',
+        emissive: '#22120a',
+        emissiveIntensity: 0.14,
+        roughness: 0.82,
+        metalness: 0.02
+      });
+      floorPlantGroup.add(new THREE.Mesh(new THREE.LatheGeometry(floorPotProfile, 24), floorPotMat));
+
+      const floorSoilMesh = new THREE.Mesh(
+        new THREE.CircleGeometry(0.305, 18),
+        new THREE.MeshStandardMaterial({ color: '#261a13', roughness: 0.96, metalness: 0 })
+      );
+      floorSoilMesh.rotation.x = -Math.PI / 2;
+      floorSoilMesh.position.y = 0.43;
+      floorPlantGroup.add(floorSoilMesh);
+
+      const floorStemMat = new THREE.MeshStandardMaterial({
+        color: '#293e27',
+        roughness: 0.88,
+        metalness: 0
+      });
+      const floorLeafMats = [
+        new THREE.MeshStandardMaterial({
+          color: '#243f29',
+          emissive: '#0a160c',
+          emissiveIntensity: 0.12,
+          roughness: 0.84,
+          metalness: 0,
+          side: THREE.DoubleSide
+        }),
+        new THREE.MeshStandardMaterial({
+          color: '#355736',
+          emissive: '#0e1d0f',
+          emissiveIntensity: 0.12,
+          roughness: 0.81,
+          metalness: 0,
+          side: THREE.DoubleSide
+        }),
+        new THREE.MeshStandardMaterial({
+          color: '#476b43',
+          emissive: '#132413',
+          emissiveIntensity: 0.12,
+          roughness: 0.78,
+          metalness: 0,
+          side: THREE.DoubleSide
+        })
+      ];
+
+      const floorLeafShape = new THREE.Shape();
+      floorLeafShape.moveTo(0, 0);
+      floorLeafShape.quadraticCurveTo(0.072, 0.17, 0.022, 0.36);
+      floorLeafShape.lineTo(0, 0.43);
+      floorLeafShape.lineTo(-0.022, 0.36);
+      floorLeafShape.quadraticCurveTo(-0.072, 0.17, 0, 0);
+      const floorLeafGeo = new THREE.ShapeGeometry(floorLeafShape, 6);
+      const fLeafPos = floorLeafGeo.attributes.position;
+      for (let v = 0; v < fLeafPos.count; v++) {
+        const y = fLeafPos.getY(v);
+        const x = fLeafPos.getX(v);
+        const archZ = -Math.pow(y / 0.43, 1.85) * 0.13 + Math.abs(x) * 0.18;
+        fLeafPos.setZ(v, archZ);
       }
-      cabinRoom.add(plantLeaves);
+      floorLeafGeo.computeVertexNormals();
+
+      const floorPlantRng = createSeededRandom(4821);
+      const floorDummy = new THREE.Object3D();
+      const stemGeo = new THREE.CylinderGeometry(0.008, 0.013, 1, 6);
+      stemGeo.translate(0, 0.5, 0);
+      const stemPlacements = [];
+      const tierSpecs = [
+        { count: 14, rBase: 0.10, yBase: 0.46, pitchMin: 50, pitchMax: 66, scaleMin: 0.96, scaleMax: 1.18, stemH: 0.16 },
+        { count: 12, rBase: 0.065, yBase: 0.52, pitchMin: 28, pitchMax: 44, scaleMin: 0.88, scaleMax: 1.08, stemH: 0.22 },
+        { count: 9,  rBase: 0.032, yBase: 0.56, pitchMin: 10, pitchMax: 24, scaleMin: 0.76, scaleMax: 0.96, stemH: 0.26 }
+      ];
+      tierSpecs.forEach((tier, tierIdx) => {
+        const leafInst = new THREE.InstancedMesh(floorLeafGeo, floorLeafMats[tierIdx], tier.count);
+        for (let i = 0; i < tier.count; i++) {
+          const yaw = (i / tier.count) * Math.PI * 2 + tierIdx * 0.37 + (floorPlantRng() - 0.5) * 0.22;
+          const pitch = THREE.MathUtils.degToRad(tier.pitchMin + floorPlantRng() * (tier.pitchMax - tier.pitchMin));
+          const sx = Math.cos(yaw) * tier.rBase;
+          const sz = Math.sin(yaw) * tier.rBase;
+          const sy = tier.yBase + (floorPlantRng() - 0.5) * 0.04;
+          floorDummy.position.set(sx, sy, sz);
+          floorDummy.rotation.set(0, -yaw + Math.PI / 2, 0);
+          floorDummy.rotateX(pitch);
+          floorDummy.rotateZ((floorPlantRng() - 0.5) * 0.16);
+          const sc = tier.scaleMin + floorPlantRng() * (tier.scaleMax - tier.scaleMin);
+          floorDummy.scale.set(sc * 1.08, sc, sc);
+          floorDummy.updateMatrix();
+          leafInst.setMatrixAt(i, floorDummy.matrix);
+          if (i % 2 === 0) {
+            stemPlacements.push({ yaw, pitch: pitch * 0.45, len: tier.stemH + (sy - 0.43), r: tier.rBase * 0.4 });
+          }
+        }
+        leafInst.instanceMatrix.needsUpdate = true;
+        floorPlantGroup.add(leafInst);
+      });
+
+      const floorStems = new THREE.InstancedMesh(stemGeo, floorStemMat, stemPlacements.length);
+      stemPlacements.forEach((s, idx) => {
+        floorDummy.position.set(Math.cos(s.yaw) * s.r, 0.42, Math.sin(s.yaw) * s.r);
+        floorDummy.rotation.set(0, -s.yaw + Math.PI / 2, 0);
+        floorDummy.rotateX(s.pitch);
+        floorDummy.scale.set(1, s.len, 1);
+        floorDummy.updateMatrix();
+        floorStems.setMatrixAt(idx, floorDummy.matrix);
+      });
+      floorStems.instanceMatrix.needsUpdate = true;
+      floorPlantGroup.add(floorStems);
 
       const bookcase = new THREE.Group();
       bookcase.position.set(9.42, 0, 0.45);
