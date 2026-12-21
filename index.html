@@ -1001,6 +1001,7 @@
     let fireplaceFlames = [];
     let fireplaceEmberMat = null;
     let fireplaceSparks = null;
+    let sofaCoupleAnim = [];
     let scrollGlow = null;
     let scrollSparkles = null;
     let scrollMaterial = null;
@@ -5779,7 +5780,7 @@
       addBox(sofa, [5.18, 0.34, 1.34], burgundy, [0, 0.56, -0.08]);
       const backrest = addBox(sofa, [5.12, 1.12, 0.44], burgundy, [0, 1.25, 0.55]);
       backrest.rotation.x = -0.10;
-      addBox(sofa, [0.48, 0.86, 1.50], burgundy, [-2.48, 0.77, 0.02]);
+      const rightArmrest = addBox(sofa, [0.48, 0.86, 1.50], burgundy, [-2.48, 0.77, 0.02]);
       addBox(sofa, [0.48, 0.86, 1.50], burgundy, [2.48, 0.77, 0.02]);
       for (const x of [-2.12, 2.12]) {
         for (const z of [-0.49, 0.49]) {
@@ -5788,11 +5789,13 @@
           leg.rotation.z = x < 0 ? -0.10 : 0.10;
         }
       }
+      let rightSeatCushion = null;
       for (const x of [-1.70, 0, 1.70]) {
-        addBox(sofa, [1.62, 0.38, 1.18], ivory, [x, 0.78, -0.17]);
+        const c = addBox(sofa, [1.62, 0.38, 1.18], ivory, [x, 0.78, -0.17]);
+        if (x === -1.70) rightSeatCushion = c;
       }
+      // Ẩn gối tựa index 0 ([-1.78, 1.13, 0.27]) trên ô đệm ngoài cùng bên phải để 2 nhân vật tựa lưng sạch sẽ, không bị xuyên gối
       const pillowPositions = [
-        [-1.78, 1.13, 0.27, -0.09],
         [-0.67, 1.12, 0.28, 0.06],
         [0.73, 1.13, 0.27, -0.05],
         [1.78, 1.10, 0.27, 0.10]
@@ -5801,12 +5804,393 @@
         const cushion = addBox(
           sofa,
           [0.78, 0.64, 0.25],
-          pillowMaterials[index % pillowMaterials.length],
+          pillowMaterials[(index + 1) % pillowMaterials.length],
           [pillow[0], pillow[1], pillow[2]],
           pillow[3]
         );
         cushion.rotation.x = -0.10;
-        cushion.rotation.z = index % 2 === 0 ? -0.06 : 0.05;
+        cushion.rotation.z = index % 2 === 0 ? 0.05 : -0.06;
+      });
+
+      // --- 2 Nhân vật vợ chồng phong cách Roblox bo góc mềm ngồi sát nhau trên ô đệm ngoài cùng bên phải (hướng về cây thông) ---
+      sofa.updateMatrixWorld(true);
+      const seatBoxWorld = new THREE.Box3().setFromObject(rightSeatCushion);
+      const backBoxWorld = new THREE.Box3().setFromObject(backrest);
+      const armBoxWorld = new THREE.Box3().setFromObject(rightArmrest);
+      const seatTopY = seatBoxWorld.max.y;
+      const seatFrontZ = seatBoxWorld.min.z - sofa.position.z;
+      const backrestFrontZ = backBoxWorld.min.z - sofa.position.z;
+      const rightArmInnerX = armBoxWorld.max.x - sofa.position.x;
+
+      const COUPLE_COLORS = {
+        skin: '#e2c4aa',
+        hair: '#1f1b19',
+        eyes: '#1c1816',
+        blush: '#d68a86',
+        husbandHoodie: '#484b4f',
+        husbandPants: '#2a2c30',
+        husbandSocks: '#bdb09d',
+        husbandStrings: '#cbbca6',
+        wifeHoodie: '#9f9385',
+        wifePants: '#473f3a',
+        wifeSocks: '#b9a896',
+        wifeStrings: '#6d5c4e',
+        wifeMug: '#8c4c3f'
+      };
+
+      const makeMatteMat = (hex, roughness = 0.88, emissiveHex = '#2a1a10', emissiveIntensity = 0.22) => new THREE.MeshStandardMaterial({
+        color: hex,
+        emissive: emissiveHex,
+        emissiveIntensity,
+        roughness,
+        metalness: 0.0
+      });
+      const skinMat = makeMatteMat(COUPLE_COLORS.skin, 0.84, '#6e472d', 0.28);
+      const hairMat = makeMatteMat(COUPLE_COLORS.hair, 0.86, '#140e0a', 0.14);
+      const eyeMat = makeMatteMat(COUPLE_COLORS.eyes, 0.45, '#080605', 0.05);
+      const smileMat = makeMatteMat('#4a2d24', 0.72, '#22100a', 0.12);
+      const blushMat = new THREE.MeshBasicMaterial({
+        color: COUPLE_COLORS.blush,
+        transparent: true,
+        opacity: 0.26,
+        depthWrite: false
+      });
+
+      // Đầu Roblox bo tròn mềm đỉnh/đáy (LatheGeometry)
+      const robloxHeadProfile = [
+        new THREE.Vector2(0.0, -0.155),
+        new THREE.Vector2(0.115, -0.155),
+        new THREE.Vector2(0.155, -0.132),
+        new THREE.Vector2(0.168, -0.095),
+        new THREE.Vector2(0.168, 0.095),
+        new THREE.Vector2(0.155, 0.132),
+        new THREE.Vector2(0.115, 0.155),
+        new THREE.Vector2(0.0, 0.155)
+      ];
+      const robloxHeadGeo = new THREE.LatheGeometry(robloxHeadProfile, 24);
+      const eyeGeo = new THREE.SphereGeometry(0.021, 10, 8);
+      const smileGeo = new THREE.TorusGeometry(0.036, 0.0058, 6, 14, Math.PI * 0.78);
+      const blushGeo = new THREE.CircleGeometry(0.024, 12);
+
+      const treeTargetWorld = new THREE.Vector3(0, CONFIG.treeHeight * 0.45, 0);
+      sofaCoupleAnim = [];
+
+      const createRobloxPerson = ({
+        isHusband,
+        scale,
+        localX,
+        localZ,
+        bodyYawOffset,
+        hoodieHex,
+        pantsHex,
+        socksHex,
+        stringsHex
+      }) => {
+        const hoodieMat = makeMatteMat(hoodieHex, 0.92, isHusband ? '#242120' : '#4a3d31', isHusband ? 0.22 : 0.26);
+        const pantsMat = makeMatteMat(pantsHex, 0.91, '#181615', 0.18);
+        const socksMat = makeMatteMat(socksHex, 0.90, '#4f4032', 0.26);
+        const stringsMat = makeMatteMat(stringsHex, 0.88, '#4a3d30', 0.22);
+
+        const person = new THREE.Group();
+        person.position.set(localX, seatTopY, localZ);
+        person.scale.setScalar(scale);
+
+        // Tính góc quay tự nhiên từ vị trí ngồi về phía cây thông Noel (local +Z là mặt trước nhân vật)
+        const worldPos = new THREE.Vector3(localX, seatTopY + 0.65, sofa.position.z + localZ);
+        const dxTree = treeTargetWorld.x - worldPos.x;
+        const dzTree = treeTargetWorld.z - worldPos.z;
+        const yawToTree = Math.atan2(dxTree, dzTree);
+        person.rotation.y = Math.PI + bodyYawOffset;
+        sofa.add(person);
+
+        // 1) Hông & đùi ngồi chạm khít seatTopY + cẳng chân gập ~84° ra hẳn ngoài mép trước đệm (không xuyên đệm)
+        const pelvis = new THREE.Mesh(createBeveledBox(0.35, 0.14, 0.25, 0.032), pantsMat);
+        pelvis.position.set(0, 0.072, 0.0);
+        person.add(pelvis);
+
+        // Tính chính xác khoảng cách từ hông ra tới mép trước đệm seatFrontZ để đầu gối & cẳng chân nằm gọn ngoài mép đệm
+        const cosYaw = Math.max(0.85, Math.abs(Math.cos(bodyYawOffset)));
+        const distToEdge = Math.max(0.36, ((localZ - seatFrontZ) / cosYaw) / scale);
+        const thighLen = distToEdge + 0.05;
+        const kneeZ = distToEdge + 0.105;
+
+        for (const sx of [-0.095, 0.095]) {
+          const thigh = new THREE.Mesh(createBeveledBox(0.148, 0.148, thighLen, 0.030), pantsMat);
+          thigh.position.set(sx, 0.076, thighLen * 0.5 + 0.01);
+          person.add(thigh);
+
+          const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.074, 10, 8), pantsMat);
+          kneeJoint.position.set(sx, 0.074, kneeZ - 0.01);
+          person.add(kneeJoint);
+
+          const shin = new THREE.Mesh(createBeveledBox(0.136, 0.36, 0.138, 0.028), pantsMat);
+          shin.position.set(sx, -0.105, kneeZ + 0.025);
+          shin.rotation.x = 0.08;
+          person.add(shin);
+
+          const sockCuff = new THREE.Mesh(createBeveledBox(0.134, 0.075, 0.136, 0.024), socksMat);
+          sockCuff.position.set(sx, -0.295, kneeZ + 0.040);
+          person.add(sockCuff);
+
+          const foot = new THREE.Mesh(createBeveledBox(0.136, 0.088, 0.20, 0.028), socksMat);
+          foot.position.set(sx, -0.355, kneeZ + 0.082);
+          person.add(foot);
+        }
+
+        // 2) Thân trên (upperBodyPivot dùng cho nhịp thở nhẹ)
+        const upperBody = new THREE.Group();
+        upperBody.position.set(0, 0.13, 0);
+        person.add(upperBody);
+
+        const torso = new THREE.Mesh(createBeveledBox(0.37, 0.44, 0.23, 0.042), hoodieMat);
+        torso.position.set(0, 0.22, 0);
+        upperBody.add(torso);
+
+        // Túi kangaroo trước bụng + mũ hoodie hạ gọn sau cổ + 2 dây rút ngắn
+        const pocket = new THREE.Mesh(createBeveledBox(0.22, 0.13, 0.045, 0.014), hoodieMat);
+        pocket.position.set(0, 0.115, 0.115);
+        upperBody.add(pocket);
+
+        const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.036, 8, 18), hoodieMat);
+        hoodCollar.rotation.x = Math.PI / 2 + 0.18;
+        hoodCollar.position.set(0, 0.435, -0.015);
+        upperBody.add(hoodCollar);
+
+        const hoodBack = new THREE.Mesh(createBeveledBox(0.24, 0.14, 0.10, 0.036), hoodieMat);
+        hoodBack.position.set(0, 0.375, -0.115);
+        hoodBack.rotation.x = 0.28;
+        upperBody.add(hoodBack);
+
+        for (const dsx of [-0.045, 0.045]) {
+          const str = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.13, 6), stringsMat);
+          str.position.set(dsx, 0.34, 0.125);
+          str.rotation.z = dsx < 0 ? 0.06 : -0.06;
+          upperBody.add(str);
+        }
+
+        // 3) Cổ & Đầu (xoay hướng ánh mắt về cây thông + nghiêng nhẹ tự nhiên)
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.064, 0.08, 12), skinMat);
+        neck.position.set(0, 0.46, 0.01);
+        upperBody.add(neck);
+
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 0.625, 0.015);
+        const relHeadYaw = THREE.MathUtils.clamp(yawToTree - person.rotation.y, -0.34, 0.34);
+        headGroup.rotation.y = relHeadYaw;
+        headGroup.rotation.x = -0.06; // Hơi ngước nhẹ ngắm tán cây thông
+        upperBody.add(headGroup);
+
+        const headMesh = new THREE.Mesh(robloxHeadGeo, skinMat);
+        headGroup.add(headMesh);
+
+        // Khuôn mặt tối giản đáng yêu (2 mắt oval chớp được + miệng cười + má hồng phấn cực nhạt)
+        const eyes = [];
+        for (const ex of [-0.056, 0.056]) {
+          const eye = new THREE.Mesh(eyeGeo, eyeMat);
+          eye.position.set(ex, 0.022, 0.163);
+          eye.scale.set(0.84, 1.32, 0.42);
+          headGroup.add(eye);
+          eyes.push(eye);
+
+          const blush = new THREE.Mesh(blushGeo, blushMat);
+          blush.position.set(ex * 1.48, -0.020, 0.164);
+          headGroup.add(blush);
+        }
+        const smile = new THREE.Mesh(smileGeo, smileMat);
+        smile.position.set(0, -0.024, 0.164);
+        smile.rotation.z = Math.PI + Math.PI * 0.11;
+        headGroup.add(smile);
+
+        // 4) Tóc (Chồng: tóc ngắn mái mềm để lộ rõ mắt; Vợ: tóc dài rẽ mái mượt không che mắt/không xuyên tựa lưng)
+        if (isHusband) {
+          const hairCap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.180, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.46),
+            hairMat
+          );
+          hairCap.position.set(0, 0.052, -0.008);
+          hairCap.scale.set(1.01, 0.92, 1.03);
+          headGroup.add(hairCap);
+          const hairBack = new THREE.Mesh(createBeveledBox(0.32, 0.21, 0.10, 0.036), hairMat);
+          hairBack.position.set(0, -0.005, -0.135);
+          headGroup.add(hairBack);
+          for (const [bx, by, br] of [[-0.08, 0.125, 0.16], [0.0, 0.132, 0.0], [0.08, 0.125, -0.16]]) {
+            const bang = new THREE.Mesh(createBeveledBox(0.105, 0.052, 0.055, 0.020), hairMat);
+            bang.position.set(bx, by, 0.140);
+            bang.rotation.z = br;
+            headGroup.add(bang);
+          }
+        } else {
+          const hairCap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.182, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.47),
+            hairMat
+          );
+          hairCap.position.set(0, 0.055, -0.006);
+          hairCap.scale.set(1.02, 0.94, 1.04);
+          headGroup.add(hairCap);
+          // Mái rẽ nhẹ hai bên để lộ rõ đôi mắt & khuôn mặt đáng yêu
+          for (const s of [-1, 1]) {
+            const topBang = new THREE.Mesh(createBeveledBox(0.105, 0.055, 0.055, 0.020), hairMat);
+            topBang.position.set(s * 0.088, 0.122, 0.136);
+            topBang.rotation.z = -s * 0.24;
+            headGroup.add(topBang);
+            const sideBang = new THREE.Mesh(createBeveledBox(0.075, 0.22, 0.082, 0.026), hairMat);
+            sideBang.position.set(s * 0.148, -0.005, 0.085);
+            sideBang.rotation.z = s * 0.12;
+            headGroup.add(sideBang);
+            // Lọn tóc dài rủ gọn qua vai trước (không đụng lưng sofa)
+            const frontLock = new THREE.Mesh(createBeveledBox(0.078, 0.27, 0.070, 0.024), hairMat);
+            frontLock.position.set(s * 0.152, -0.21, 0.045);
+            frontLock.rotation.z = s * 0.06;
+            headGroup.add(frontLock);
+          }
+          // Tóc dài sau lưng giữ clearance gọn sát sau mũ hoodie
+          const backHair = new THREE.Mesh(createBeveledBox(0.34, 0.34, 0.075, 0.028), hairMat);
+          backHair.position.set(0, -0.11, -0.155);
+          headGroup.add(backHair);
+        }
+
+        // 5) Cánh tay & Tư thế (Vợ: 2 tay ôm ly ca cao đỏ đất; Chồng: tay không, tay trái vòng ấm áp gần vai vợ)
+        let mugSteamRef = null;
+        if (!isHusband) {
+          // Vợ: 2 tay gập mềm ra trước ngực ôm ly ca cao nóng
+          for (const s of [-1, 1]) {
+            const uArm = new THREE.Mesh(createBeveledBox(0.115, 0.24, 0.115, 0.026), hoodieMat);
+            uArm.position.set(s * 0.215, 0.31, 0.055);
+            uArm.rotation.x = -0.58;
+            uArm.rotation.z = s * 0.22;
+            upperBody.add(uArm);
+
+            const fArm = new THREE.Mesh(createBeveledBox(0.105, 0.22, 0.105, 0.024), hoodieMat);
+            fArm.position.set(s * 0.145, 0.225, 0.195);
+            fArm.rotation.x = -1.35;
+            fArm.rotation.z = -s * 0.48;
+            upperBody.add(fArm);
+
+            const hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), skinMat);
+            hand.scale.set(0.92, 0.95, 1.05);
+            hand.position.set(s * 0.078, 0.235, 0.275);
+            upperBody.add(hand);
+          }
+
+          // Ly sứ ca cao nóng đỏ đất (#8c4c3f) + mặt ca cao + 3 marshmallow + 2 gợn hơi nước siêu mờ cục bộ
+          const mugGroup = new THREE.Group();
+          mugGroup.position.set(0, 0.245, 0.285);
+          upperBody.add(mugGroup);
+
+          const wifeMugMat = new THREE.MeshStandardMaterial({
+            color: COUPLE_COLORS.wifeMug,
+            emissive: '#3e1b14',
+            emissiveIntensity: 0.24,
+            roughness: 0.48,
+            metalness: 0.04
+          });
+          const mugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.118, 16), wifeMugMat);
+          mugGroup.add(mugBody);
+          const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.011, 6, 12), wifeMugMat);
+          mugHandle.position.set(0.068, 0.0, 0);
+          mugGroup.add(mugHandle);
+          const cocoaSurface = new THREE.Mesh(
+            new THREE.CircleGeometry(0.058, 14),
+            new THREE.MeshStandardMaterial({ color: '#3b1c12', roughness: 0.30 })
+          );
+          cocoaSurface.rotation.x = -Math.PI / 2;
+          cocoaSurface.position.y = 0.048;
+          mugGroup.add(cocoaSurface);
+          const marshMat = makeMatteMat('#efe5d4', 0.85, '#4c4234', 0.20);
+          for (const [mx, mz] of [[-0.018, 0.01], [0.018, -0.012], [0.002, 0.022]]) {
+            const marsh = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.014, 8), marshMat);
+            marsh.position.set(mx, 0.054, mz);
+            mugGroup.add(marsh);
+          }
+          const wifeSteam = new THREE.Group();
+          wifeSteam.position.set(0, 0.068, 0);
+          mugGroup.add(wifeSteam);
+          const wifeSteamMat = new THREE.MeshBasicMaterial({
+            color: '#fff2de',
+            transparent: true,
+            opacity: 0.12,
+            depthWrite: false
+          });
+          for (const sx of [-0.018, 0.018]) {
+            const sc = new THREE.CatmullRomCurve3([
+              new THREE.Vector3(sx, 0, 0),
+              new THREE.Vector3(sx + 0.012, 0.05, 0),
+              new THREE.Vector3(sx - 0.010, 0.10, 0),
+              new THREE.Vector3(sx + 0.008, 0.15, 0)
+            ]);
+            wifeSteam.add(new THREE.Mesh(new THREE.TubeGeometry(sc, 8, 0.0045, 5, false), wifeSteamMat));
+          }
+          mugSteamRef = wifeSteam;
+        } else {
+          // Chồng: KHÔNG cầm ly (vì rotation.y ≈ Math.PI nên local +X là phía tay vịn phải, local -X là phía vợ!)
+          // Tay phải (local +X, hướng tay vịn phải): thả lỏng tự nhiên trên đùi phải
+          const rUpper = new THREE.Mesh(createBeveledBox(0.118, 0.25, 0.118, 0.026), hoodieMat);
+          rUpper.position.set(0.235, 0.295, 0.03);
+          rUpper.rotation.x = -0.30;
+          rUpper.rotation.z = 0.14;
+          upperBody.add(rUpper);
+          const rFore = new THREE.Mesh(createBeveledBox(0.108, 0.22, 0.108, 0.024), hoodieMat);
+          rFore.position.set(0.23, 0.125, 0.145);
+          rFore.rotation.x = -1.18;
+          upperBody.add(rFore);
+          const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.050, 10, 8), skinMat);
+          rHand.position.set(0.22, 0.085, 0.255);
+          upperBody.add(rHand);
+
+          // Tay trái (local -X, về phía vợ): vòng ấm áp ra sau gần vai vợ (giữ clearance không xuyên lưng/tóc vợ)
+          const lUpper = new THREE.Mesh(createBeveledBox(0.118, 0.25, 0.118, 0.026), hoodieMat);
+          lUpper.position.set(-0.24, 0.34, -0.065);
+          lUpper.rotation.z = -0.68;
+          lUpper.rotation.x = 0.22;
+          upperBody.add(lUpper);
+          const lFore = new THREE.Mesh(createBeveledBox(0.106, 0.22, 0.106, 0.024), hoodieMat);
+          lFore.position.set(-0.39, 0.37, -0.145);
+          lFore.rotation.z = -1.32;
+          lFore.rotation.y = -0.18;
+          upperBody.add(lFore);
+          const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), skinMat);
+          lHand.position.set(-0.49, 0.385, -0.155);
+          upperBody.add(lHand);
+        }
+
+        sofaCoupleAnim.push({
+          upperBody,
+          baseBodyY: upperBody.position.y,
+          headGroup,
+          baseHeadX: headGroup.rotation.x,
+          baseHeadZ: headGroup.rotation.z,
+          eyes,
+          mugSteam: mugSteamRef,
+          breathPhase: isHusband ? 0.0 : 1.85,
+          blinkPeriod: isHusband ? 4.3 : 3.6,
+          blinkOffset: isHusband ? 1.1 : 2.7
+        });
+      };
+
+      // Đặt 2 nhân vật gọn sát trong ô đệm ngoài cùng bên phải ([-2.22 .. -0.90]):
+      // Vợ ngồi nửa trái (x = -1.24, gần bàn trà), Chồng ngồi nửa phải (x = -1.84, gần tay vịn phải/ghế đơn)
+      const seatSitZ = Math.min(backrestFrontZ - 0.42, -0.34);
+      createRobloxPerson({
+        isHusband: false,
+        scale: 1.00,
+        localX: -1.24,
+        localZ: seatSitZ,
+        bodyYawOffset: -0.10,
+        hoodieHex: COUPLE_COLORS.wifeHoodie,
+        pantsHex: COUPLE_COLORS.wifePants,
+        socksHex: COUPLE_COLORS.wifeSocks,
+        stringsHex: COUPLE_COLORS.wifeStrings
+      });
+      createRobloxPerson({
+        isHusband: true,
+        scale: 1.02, // Chồng cao & rộng vai nhỉnh hơn vợ đúng 2%
+        localX: Math.max(rightArmInnerX + 0.36, -1.84),
+        localZ: seatSitZ - 0.01,
+        bodyYawOffset: -0.18,
+        hoodieHex: COUPLE_COLORS.husbandHoodie,
+        pantsHex: COUPLE_COLORS.husbandPants,
+        socksHex: COUPLE_COLORS.husbandSocks,
+        stringsHex: COUPLE_COLORS.husbandStrings
       });
 
       const blanketMat = new THREE.MeshStandardMaterial({
@@ -10023,6 +10407,27 @@
           );
         }
         pos.needsUpdate = true;
+      }
+      if (sofaCoupleAnim.length) {
+        for (let i = 0; i < sofaCoupleAnim.length; i++) {
+          const c = sofaCoupleAnim[i];
+          const breath = Math.sin(time * 1.45 + c.breathPhase);
+          c.upperBody.position.y = c.baseBodyY + breath * 0.008;
+          c.headGroup.rotation.z = c.baseHeadZ + Math.sin(time * 0.62 + c.breathPhase) * 0.028;
+          c.headGroup.rotation.x = c.baseHeadX + Math.sin(time * 0.48 + c.breathPhase * 1.3) * 0.016;
+          const blinkCycle = (time + c.blinkOffset) % c.blinkPeriod;
+          let eyeScaleY = 1.32;
+          if (blinkCycle < 0.14) {
+            const p = blinkCycle / 0.14;
+            eyeScaleY = 1.32 - Math.sin(p * Math.PI) * 1.18;
+          }
+          c.eyes[0].scale.y = eyeScaleY;
+          c.eyes[1].scale.y = eyeScaleY;
+          if (c.mugSteam) {
+            c.mugSteam.position.y = 0.068 + Math.sin(time * 1.9) * 0.012;
+            c.mugSteam.rotation.y = Math.sin(time * 0.9) * 0.22;
+          }
+        }
       }
       if (scrollGlow) {
         const breath = 0.5 + 0.5 * Math.sin(time * 3.0);
