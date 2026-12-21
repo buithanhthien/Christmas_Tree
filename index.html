@@ -6511,224 +6511,235 @@
         return boot;
       };
 
-      // Texture khuôn mặt độ nét cao (Nữ: 1024x1024 baby face mắt rất to tròn chuyển sắc đen–xám + má hồng phấn + miệng bé xíu không nốt ruồi; Nam: giữ nguyên)
-      const createDtiFaceTexture = (isMale) => {
+      // Texture khuôn mặt nữ tách riêng (1024x1024 nền trong suốt alpha=0) cho faceDecalMesh để không bao giờ bị emissive da làm rửa trôi mắt đen
+      const createFemaleFaceDecalTexture = () => {
         const c = document.createElement('canvas');
-        c.width = isMale ? 512 : 1024;
-        c.height = isMale ? 512 : 1024;
+        c.width = 1024;
+        c.height = 1024;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = isMale ? '#e5b79f' : '#f4d8ce';
-        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.clearRect(0, 0, 1024, 1024);
 
-        if (!isMale) {
-          // UV chính diện của SphereGeometry xoay -PI/2 nằm tại u = 0.5 -> x = 512.
-          // Lưu ý tỷ lệ UV hình cầu: theo phương ngang (360°) nén ~2:1 so với dọc (180°), nên hình tròn 3D có rx_uv ≈ 0.54 * ry_uv.
-          const cx = 512;
-          const cy = 548;
+        const cx = 512;
+        const eyeY = 472;
+        const eyeOffsetX = 166;
 
-          // 1) Má hồng phấn rộng mềm (#e8a4ab) ngay dưới 2 mắt lan ngang bầu má
-          for (const s of [-1, 1]) {
-            ctx.save();
-            ctx.translate(cx + s * 64, cy + 56);
-            ctx.scale(0.88, 1.0);
-            const bg = ctx.createRadialGradient(0, 0, 8, 0, 0, 68);
-            bg.addColorStop(0.0, 'rgba(232, 164, 171, 0.50)');
-            bg.addColorStop(0.55, 'rgba(232, 164, 171, 0.24)');
-            bg.addColorStop(1.0, 'rgba(232, 164, 171, 0.0)');
-            ctx.fillStyle = bg;
-            ctx.beginPath();
-            ctx.arc(0, 0, 68, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-
-          // 2) Lông mày cực mảnh và mờ dịu ở trên mắt (gần như ẩn nhẹ, tuyệt đối không xếch dữ)
-          ctx.strokeStyle = 'rgba(132, 82, 62, 0.30)';
-          ctx.lineWidth = 3.2;
-          ctx.lineCap = 'round';
-          for (const s of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(cx + s * 28, cy - 86);
-            ctx.quadraticCurveTo(cx + s * 54, cy - 96, cx + s * 78, cy - 82);
-            ctx.stroke();
-          }
-
-          // 3) Đôi mắt rất to tròn đặt nửa dưới mặt: mi trên cong dày đậm, tròng chuyển sắc đen -> xám bạc + chấm sáng long lanh
-          for (const s of [-1, 1]) {
-            const ex = cx + s * 54;
-            const ey = cy - 4;
-            const eyeRx = 33;
-            const eyeRy = 58;
-
-            // Lòng trắng dịu gọn ở mép ngoài/dưới
-            ctx.fillStyle = '#f8f5f3';
-            ctx.beginPath();
-            ctx.ellipse(ex, ey + 2, eyeRx, eyeRy, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Tròng mắt rất lớn chuyển sắc mượt từ đen than đậm (#17181b) trên đỉnh xuống xám bạc trong suốt (#8e949d -> #b2b7be)
-            const irisX = ex - s * 2;
-            const irisY = ey + 2;
-            const irisRx = 26.5;
-            const irisRy = 49;
-            ctx.save();
-            ctx.beginPath();
-            ctx.ellipse(ex, ey + 2, eyeRx - 0.5, eyeRy - 0.5, 0, 0, Math.PI * 2);
-            ctx.clip();
-
-            const irisGrad = ctx.createLinearGradient(irisX, irisY - irisRy, irisX, irisY + irisRy);
-            irisGrad.addColorStop(0.0, '#141518');
-            irisGrad.addColorStop(0.42, '#22242a');
-            irisGrad.addColorStop(0.72, '#6c727c');
-            irisGrad.addColorStop(0.88, '#959ba4');
-            irisGrad.addColorStop(1.0, '#b5bac2');
-            ctx.fillStyle = irisGrad;
-            ctx.beginPath();
-            ctx.ellipse(irisX, irisY, irisRx, irisRy, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Ánh trong suốt hình trăng lưỡi liềm xám bạc dịu ở phần đáy tròng mắt
-            const lowerGlow = ctx.createRadialGradient(irisX, irisY + 24, 2, irisX, irisY + 24, 24);
-            lowerGlow.addColorStop(0, 'rgba(202, 208, 216, 0.62)');
-            lowerGlow.addColorStop(1, 'rgba(178, 183, 190, 0.0)');
-            ctx.fillStyle = lowerGlow;
-            ctx.beginPath();
-            ctx.ellipse(irisX, irisY + 20, irisRx * 0.82, 22, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Đồng tử đen mềm ở trung tâm trên
-            ctx.fillStyle = 'rgba(16, 17, 20, 0.82)';
-            ctx.beginPath();
-            ctx.ellipse(irisX, irisY - 4, 11.5, 21, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Viền tròng mềm mảnh
-            ctx.strokeStyle = 'rgba(23, 24, 27, 0.65)';
-            ctx.lineWidth = 2.6;
-            ctx.beginPath();
-            ctx.ellipse(irisX, irisY, irisRx, irisRy, 0, 0, Math.PI * 2);
-            ctx.stroke();
-
-            // Chấm sáng trắng sắc nét (catchlights): 1 oval lớn trên + 2 chấm nhỏ đối diện tạo độ long lanh
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.ellipse(irisX - s * 10, irisY - 22, 7.6, 13.5, s * -0.18, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.ellipse(irisX + s * 9, irisY + 18, 3.8, 6.8, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.ellipse(irisX + s * 13, irisY - 12, 2.4, 4.2, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-
-            // Mi trên cong dày đậm màu đen than mềm, hơi vuốt nhẹ về đuôi mắt
-            ctx.strokeStyle = '#1b1819';
-            ctx.lineWidth = 10.5;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(ex - s * 31, ey - 10);
-            ctx.bezierCurveTo(ex - s * 14, ey - 66, ex + s * 20, ey - 66, ex + s * 34, ey - 14);
-            ctx.stroke();
-
-            // Đuôi mi vuốt cong mảnh dễ thương
-            ctx.lineWidth = 6.5;
-            ctx.beginPath();
-            ctx.moveTo(ex + s * 31, ey - 18);
-            ctx.quadraticCurveTo(ex + s * 39, ey - 24, ex + s * 43, ey - 31);
-            ctx.stroke();
-
-            // Viền mi dưới rất mảnh nhạt
-            ctx.strokeStyle = 'rgba(42, 34, 38, 0.32)';
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            ctx.moveTo(ex - s * 22, ey + 50);
-            ctx.quadraticCurveTo(ex, ey + 62, ex + s * 24, ey + 48);
-            ctx.stroke();
-          }
-
-          // 4) Miệng bé xíu nhẹ nhàng màu hồng da dịu ở giữa thấp (không son đậm, không khóe buồn, bỏ nốt ruồi)
-          ctx.strokeStyle = '#c97e86';
-          ctx.lineWidth = 4.2;
-          ctx.lineCap = 'round';
+        // 1) Má hồng phấn ấm mềm đặt sát ngay dưới 2 đuôi mắt, lan dịu ngang bầu má
+        for (const s of [-1, 1]) {
+          const bx = cx + s * (eyeOffsetX + 44);
+          const by = eyeY + 158;
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.scale(1.18, 0.85);
+          const bg = ctx.createRadialGradient(0, 0, 10, 0, 0, 118);
+          bg.addColorStop(0.0, 'rgba(224, 134, 146, 0.52)');
+          bg.addColorStop(0.55, 'rgba(224, 134, 146, 0.24)');
+          bg.addColorStop(1.0, 'rgba(224, 134, 146, 0.0)');
+          ctx.fillStyle = bg;
           ctx.beginPath();
-          ctx.moveTo(cx - 11, cy + 94);
-          ctx.quadraticCurveTo(cx, cy + 104, cx + 11, cy + 94);
-          ctx.stroke();
-          ctx.strokeStyle = 'rgba(218, 146, 154, 0.50)';
-          ctx.lineWidth = 2.6;
+          ctx.arc(0, 0, 118, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 2) Đôi mắt rất to tròn ở nửa dưới mặt (tỷ lệ khớp mẫu: ~48% bề ngang mặt, mi trên đen dày hơi cụp dịu về đuôi, tròng đen -> xám bạc + catchlights sắc nét)
+        // Tỷ lệ lưới faceDecalMesh rộng/cao ≈ 1.56 nên vẽ ellipse ry ≈ 1.44 * rx để lên mặt 3D tròn đầy tự nhiên
+        for (const s of [-1, 1]) {
+          const ex = cx + s * eyeOffsetX;
+          const ey = eyeY;
+          const eyeRx = 106;
+          const eyeRy = 148;
+
+          // Lòng trắng dịu (#dcd7d5) hở sắc nét ở góc ngoài và khe dưới ngoài
+          ctx.save();
           ctx.beginPath();
-          ctx.moveTo(cx - 6, cy + 104);
-          ctx.quadraticCurveTo(cx, cy + 109, cx + 6, cy + 104);
-          ctx.stroke();
-        } else {
-          const cx = 256;
-          const cy = 260;
-          // Nam: giữ nguyên 100% lông mày rậm nam tính, mắt sâu gọn, nụ cười nam tính
-          ctx.strokeStyle = '#241c18';
-          ctx.lineWidth = 9.5;
-          ctx.lineCap = 'round';
-          for (const s of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(cx + s * 20, cy - 40);
-            ctx.quadraticCurveTo(cx + s * 54, cy - 48, cx + s * 86, cy - 38);
-            ctx.stroke();
-          }
-          for (const s of [-1, 1]) {
-            const ex = cx + s * 46;
-            const ey = cy - 12;
-            ctx.fillStyle = '#f3eee9';
-            ctx.beginPath();
-            ctx.ellipse(ex, ey, 21, 11.5, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#2b2420';
-            ctx.beginPath();
-            ctx.arc(ex, ey, 10.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#141110';
-            ctx.beginPath();
-            ctx.arc(ex, ey, 6, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(ex - 4, ey - 3, 2.8, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#211916';
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.moveTo(ex - 21, ey);
-            ctx.quadraticCurveTo(ex, ey - 13, ex + 21, ey);
-            ctx.stroke();
-          }
-          // Sống mũi & nụ cười nam tính gọn
-          ctx.strokeStyle = 'rgba(130, 82, 64, 0.34)';
-          ctx.lineWidth = 3;
+          ctx.ellipse(ex, ey + 10, eyeRx, eyeRy * 0.90, s * 0.06, 0, Math.PI * 2);
+          ctx.fillStyle = '#dcd7d5';
+          ctx.fill();
+          ctx.clip();
+
+          // Bóng đổ xám rất nhạt ngay sát dưới hàng mi trên tạo chiều sâu cho lòng trắng
+          const topShadow = ctx.createLinearGradient(ex, ey - eyeRy, ex, ey - 10);
+          topShadow.addColorStop(0.0, 'rgba(28, 30, 36, 0.34)');
+          topShadow.addColorStop(1.0, 'rgba(28, 30, 36, 0.0)');
+          ctx.fillStyle = topShadow;
+          ctx.fillRect(ex - eyeRx - 10, ey - eyeRy - 10, eyeRx * 2 + 20, eyeRy + 10);
+
+          // Tròng mắt lớn (iris) chuyển sắc mượt từ đen tuyền -> than đậm -> xám bạc trong suốt
+          const irisX = ex - s * 10;
+          const irisY = ey + 6;
+          const irisRx = 82;
+          const irisRy = 122;
+
+          const irisGrad = ctx.createLinearGradient(irisX, irisY - irisRy, irisX, irisY + irisRy);
+          irisGrad.addColorStop(0.0, '#0d0e12');
+          irisGrad.addColorStop(0.46, '#1c1f26');
+          irisGrad.addColorStop(0.68, '#555b66');
+          irisGrad.addColorStop(0.84, '#848b96');
+          irisGrad.addColorStop(1.0, '#b0b6bf');
+          ctx.fillStyle = irisGrad;
           ctx.beginPath();
-          ctx.moveTo(cx - 6, cy + 20);
-          ctx.quadraticCurveTo(cx, cy + 26, cx + 6, cy + 20);
+          ctx.ellipse(irisX, irisY, irisRx, irisRy, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Ánh xám bạc sáng trong hình trăng lưỡi liềm ở nửa dưới tròng mắt
+          const lowerGlow = ctx.createRadialGradient(irisX, irisY + 64, 6, irisX, irisY + 64, 64);
+          lowerGlow.addColorStop(0.0, 'rgba(208, 213, 220, 0.65)');
+          lowerGlow.addColorStop(1.0, 'rgba(176, 182, 191, 0.0)');
+          ctx.fillStyle = lowerGlow;
+          ctx.beginPath();
+          ctx.ellipse(irisX, irisY + 54, irisRx * 0.78, 52, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Con ngươi đậm hơn ở trung tâm nhẹ
+          ctx.fillStyle = '#090a0d';
+          ctx.beginPath();
+          ctx.ellipse(irisX, irisY - 8, 36, 54, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Viền ngoài tròng mắt gọn sắc nét
+          ctx.strokeStyle = 'rgba(16, 17, 22, 0.78)';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.ellipse(irisX, irisY, irisRx, irisRy, 0, 0, Math.PI * 2);
           ctx.stroke();
 
-          ctx.strokeStyle = '#8b4f45';
-          ctx.lineWidth = 4.8;
-          ctx.lineCap = 'round';
+          // Chấm sáng trắng ngà sắc nét (catchlights, #eae5e2 dưới ngưỡng Bloom): 1 chấm lớn góc trên-phải + 1 chấm nhỏ đối diện dưới-ngoài
+          ctx.fillStyle = '#eae5e2';
           ctx.beginPath();
-          ctx.moveTo(cx - 22, cy + 50);
-          ctx.quadraticCurveTo(cx, cy + 60, cx + 22, cy + 50);
+          ctx.ellipse(irisX + 24, irisY - 46, 21, 30, -0.18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(irisX - 28, irisY + 48, 10, 14, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Lông mi trên đen đậm (#0e0e12) rất dày & cong rõ, đỉnh vòm tròn mềm rồi hơi cụp dịu nhẹ về đuôi mắt ngoài
+          ctx.fillStyle = '#0e0e12';
+          ctx.beginPath();
+          ctx.moveTo(ex - s * 102, ey + 6);
+          ctx.bezierCurveTo(ex - s * 62, ey - 168, ex + s * 64, ey - 166, ex + s * 124, ey - 12);
+          ctx.quadraticCurveTo(ex + s * 130, ey + 14, ex + s * 112, ey + 24);
+          ctx.bezierCurveTo(ex + s * 56, ey - 110, ex - s * 52, ey - 114, ex - s * 96, ey + 18);
+          ctx.closePath();
+          ctx.fill();
+
+          // 3 chân mi mảnh hất nhẹ ở góc ngoài cho vẻ búp bê ngọt ngào
+          ctx.strokeStyle = '#0e0e12';
+          ctx.lineCap = 'round';
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.moveTo(ex + s * 110, ey - 14);
+          ctx.quadraticCurveTo(ex + s * 128, ey - 8, ex + s * 138, ey + 4);
+          ctx.stroke();
+          ctx.lineWidth = 7.5;
+          ctx.beginPath();
+          ctx.moveTo(ex + s * 106, ey + 6);
+          ctx.quadraticCurveTo(ex + s * 122, ey + 16, ex + s * 130, ey + 28);
+          ctx.stroke();
+
+          // Viền mi dưới cực mảnh, nhạt mờ
+          ctx.strokeStyle = 'rgba(35, 30, 32, 0.45)';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.moveTo(ex - s * 68, ey + 132);
+          ctx.quadraticCurveTo(ex + s * 6, ey + 158, ex + s * 86, ey + 124);
           ctx.stroke();
         }
+
+        // 3) Miệng siêu nhỏ tối giản (1 nét ngang hơi võng cười rất khẽ, rộng ~1/3 khoảng cách 2 mắt, không son/răng/nốt ruồi)
+        ctx.strokeStyle = 'rgba(92, 58, 56, 0.72)';
+        ctx.lineWidth = 7.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - 28, eyeY + 266);
+        ctx.quadraticCurveTo(cx, eyeY + 278, cx + 28, eyeY + 266);
+        ctx.stroke();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        return tex;
+      };
+
+      const femaleFaceDecalMat = new THREE.MeshBasicMaterial({
+        map: createFemaleFaceDecalTexture(),
+        color: new THREE.Color('#e2dcd9'),
+        transparent: true,
+        depthWrite: false,
+        toneMapped: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+
+      // Texture khuôn mặt Nam (giữ nguyên 100%)
+      const createDtiFaceTexture = (isMale) => {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#e5b79f';
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        const cx = 256;
+        const cy = 260;
+        // Nam: giữ nguyên 100% lông mày rậm nam tính, mắt sâu gọn, nụ cười nam tính
+        ctx.strokeStyle = '#241c18';
+        ctx.lineWidth = 9.5;
+        ctx.lineCap = 'round';
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + s * 20, cy - 40);
+          ctx.quadraticCurveTo(cx + s * 54, cy - 48, cx + s * 86, cy - 38);
+          ctx.stroke();
+        }
+        for (const s of [-1, 1]) {
+          const ex = cx + s * 46;
+          const ey = cy - 12;
+          ctx.fillStyle = '#f3eee9';
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, 21, 11.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#2b2420';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 10.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#141110';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex - 4, ey - 3, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#211916';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(ex - 21, ey);
+          ctx.quadraticCurveTo(ex, ey - 13, ex + 21, ey);
+          ctx.stroke();
+        }
+        // Sống mũi & nụ cười nam tính gọn
+        ctx.strokeStyle = 'rgba(130, 82, 64, 0.34)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx - 6, cy + 20);
+        ctx.quadraticCurveTo(cx, cy + 26, cx + 6, cy + 20);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#8b4f45';
+        ctx.lineWidth = 4.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - 22, cy + 50);
+        ctx.quadraticCurveTo(cx, cy + 60, cx + 22, cy + 50);
+        ctx.stroke();
 
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
         return tex;
       };
 
-      const femaleHeadMat = new THREE.MeshStandardMaterial({
-        map: createDtiFaceTexture(false),
-        emissive: '#a86452',
-        emissiveIntensity: 0.34,
-        roughness: 0.74,
-        metalness: 0.0
-      });
       const maleHeadMat = new THREE.MeshStandardMaterial({
         map: createDtiFaceTexture(true),
         emissive: '#703d2a',
@@ -6740,7 +6751,9 @@
       // Lưu tham chiếu vật liệu để tự động bù màu ấm khi tắt/bật đèn chùm trần (chống ám xanh cực quang & tránh cháy Bloom)
       coupleDynamicMats = {
         femaleSkinMat,
-        femaleHeadMat,
+        femaleFaceDecalMat,
+        faceDecalOffColor: new THREE.Color('#e0dad8'),
+        faceDecalOnColor: new THREE.Color('#f2eeec'),
         warmWhiteMat,
         sageMat,
         bootKnitMat,
@@ -7029,87 +7042,181 @@
         upperBody.add(neck);
 
         const headGroup = new THREE.Group();
-        headGroup.position.set(0, (isMale ? 0.99 : 0.955), 0.018);
+        headGroup.position.set(0, (isMale ? 0.99 : 0.942), 0.018);
         const relHeadYaw = THREE.MathUtils.clamp(yawToTree - person.rotation.y, -0.36, 0.36);
         headGroup.rotation.y = relHeadYaw;
         headGroup.rotation.x = -0.05;
         upperBody.add(headGroup);
 
-        // Đầu mượt (Nữ: phom baby face bầu bĩnh má tròn thu gọn nhẹ về cằm bo tròn; Nam: giữ nguyên 100%)
-        const headGeo = new THREE.SphereGeometry(isMale ? 0.195 : 0.192, 32, 24);
+        // Đầu mượt (Nữ: phom baby face tròn ngắn bầu má dùng femaleSkinMat thuần + faceDecalMesh tách riêng; Nam: giữ nguyên 100%)
+        const eyelids = [];
         if (!isMale) {
+          const fHeadR = 0.190;
+          const fScaleX = 1.07;
+          const fScaleY = 0.94;
+          const fScaleZ = 0.96;
+          // Hàm bề mặt giải tích chung cho cả hộp sọ, faceDecalMesh và 2 mí mắt để bám khít tuyệt đối, không Z-fighting
+          const evalFemaleHeadSurf = (azim, elev, pushOut = 0) => {
+            const cosE = Math.cos(elev);
+            const sinE = Math.sin(elev);
+            const ny = sinE; // -1 (cằm) .. +1 (đỉnh đầu)
+            const cheekBulge = Math.exp(-Math.pow((ny + 0.25) / 0.34, 2));
+            const chinTaper = ny < -0.62 ? 1 - ((-0.62 - ny) / 0.38) * 0.16 : 1.0;
+            const sideExpand = (1.0 + 0.095 * cheekBulge) * chinTaper;
+            const frontExpand = Math.cos(azim) > 0 ? (1.0 + 0.032 * cheekBulge) : 1.0;
+
+            const rx = Math.sin(azim) * cosE * fHeadR * fScaleX * sideExpand;
+            const ry = sinE * fHeadR * fScaleY;
+            const rz = Math.cos(azim) * cosE * fHeadR * fScaleZ * frontExpand;
+            if (pushOut === 0) return new THREE.Vector3(rx, ry, rz);
+            const dir = new THREE.Vector3(rx / (fScaleX * fScaleX), ry / (fScaleY * fScaleY), rz / (fScaleZ * fScaleZ)).normalize();
+            return new THREE.Vector3(rx + dir.x * pushOut, ry + dir.y * pushOut, rz + dir.z * pushOut);
+          };
+
+          const headGeo = new THREE.SphereGeometry(fHeadR, 34, 26);
           const hp = headGeo.attributes.position;
           for (let i = 0; i < hp.count; i++) {
-            let x = hp.getX(i);
-            let y = hp.getY(i);
-            let z = hp.getZ(i);
-            const ny = y / 0.192; // -1 (cằm) .. +1 (đỉnh đầu)
-            // Hai bầu má tròn đầy ở nửa dưới (-0.55 .. +0.05), thu gọn nhẹ mềm mại về cằm bo tròn
-            const cheekBulge = Math.exp(-Math.pow((ny + 0.24) / 0.34, 2));
-            const chinTaper = ny < -0.58 ? 1 - ((-0.58 - ny) / 0.42) * 0.14 : 1.0;
-            const sideExpand = (1.0 + 0.085 * cheekBulge) * chinTaper;
-            // Lưu ý: headMesh sẽ xoay y = -PI/2 nên trục X cục bộ của sphere hướng +Z (mặt trước), trục Z cục bộ hướng sang 2 má
-            z *= sideExpand;
-            if (x > 0) x *= (1.0 + 0.03 * cheekBulge);
-            hp.setXYZ(i, x, y, z);
+            const ox = hp.getX(i);
+            const oy = hp.getY(i);
+            const oz = hp.getZ(i);
+            const len = Math.hypot(ox, oy, oz) || 1;
+            const elev = Math.asin(THREE.MathUtils.clamp(oy / len, -1, 1));
+            const azim = Math.atan2(ox, oz);
+            const p = evalFemaleHeadSurf(azim, elev, 0);
+            hp.setXYZ(i, p.x, p.y, p.z);
           }
           headGeo.computeVertexNormals();
-        }
-        const headMesh = new THREE.Mesh(headGeo, isMale ? maleHeadMat : femaleHeadMat);
-        headMesh.rotation.y = -Math.PI / 2;
-        headMesh.scale.set(isMale ? 0.96 : 1.01, isMale ? 1.12 : 1.04, isMale ? 0.98 : 0.96);
-        headGroup.add(headMesh);
+          const headMesh = new THREE.Mesh(headGeo, femaleSkinMat);
+          headGroup.add(headMesh);
 
-        // 2 dải mí mắt mỏng cùng màu da phủ xuống kín toàn bộ mắt khi chớp mắt độc lập
-        const eyelids = [];
-        const lidGeo = isMale
-          ? new THREE.SphereGeometry(0.197, 12, 8, -0.26, 0.52, 1.38, 0.24)
-          : new THREE.SphereGeometry(0.199, 16, 10, Math.PI - 0.24, 0.48, 1.44, 0.46);
-        for (const s of [-1, 1]) {
-          const lidPivot = new THREE.Group();
-          lidPivot.position.set(isMale ? s * 0.056 : 0, isMale ? 0.032 : 0.012, isMale ? 0.008 : 0.006);
-          const lidMesh = new THREE.Mesh(lidGeo, skinMat);
-          lidMesh.rotation.y = -Math.PI / 2 + s * (isMale ? 0.24 : 0.34);
-          lidMesh.scale.set(isMale ? 0.96 : 1.03, isMale ? 1.12 : 1.05, isMale ? 0.98 : 0.98);
-          lidPivot.add(lidMesh);
-          lidPivot.scale.y = 0.02;
-          lidPivot.visible = false;
-          headGroup.add(lidPivot);
-          eyelids.push(lidPivot);
+          // Tấm mặt cong tách riêng (faceDecalMesh) bám sát mặt trước đầu (+0.0055 theo pháp tuyến), UV phẳng không kéo giãn
+          const buildCurvedFacePatch = (azimMin, azimMax, elevMin, elevMax, segU, segV, pushOut) => {
+            const pos = [];
+            const uvs = [];
+            const idx = [];
+            for (let iv = 0; iv <= segV; iv++) {
+              const tv = iv / segV;
+              const elev = THREE.MathUtils.lerp(elevMax, elevMin, tv);
+              for (let iu = 0; iu <= segU; iu++) {
+                const tu = iu / segU;
+                const azim = THREE.MathUtils.lerp(azimMin, azimMax, tu);
+                const p = evalFemaleHeadSurf(azim, elev, pushOut);
+                pos.push(p.x, p.y, p.z);
+                uvs.push(tu, 1 - tv);
+              }
+            }
+            for (let iv = 0; iv < segV; iv++) {
+              for (let iu = 0; iu < segU; iu++) {
+                const a = iv * (segU + 1) + iu;
+                const b = a + segU + 1;
+                idx.push(a, b, a + 1, b, b + 1, a + 1);
+              }
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            g.setIndex(idx);
+            g.computeVertexNormals();
+            return g;
+          };
+
+          const faceDecalGeo = buildCurvedFacePatch(-0.80, 0.80, -0.70, 0.36, 26, 20, 0.0055);
+          const faceDecalMesh = new THREE.Mesh(faceDecalGeo, femaleFaceDecalMat);
+          faceDecalMesh.renderOrder = 2;
+          headGroup.add(faceDecalMesh);
+
+          // 2 mí mắt cong mỏng bám sát mặt trước faceDecalMesh (+0.0075), khóa an toàn visible=false mặc định
+          const lidLashMat = new THREE.MeshBasicMaterial({ color: '#141216', toneMapped: true });
+          for (const s of [-1, 1]) {
+            const eyeCenterAz = s * 0.26;
+            const lidAzMin = eyeCenterAz - 0.22;
+            const lidAzMax = eyeCenterAz + 0.22;
+            const lidElevTop = 0.06;
+            const lidElevBot = -0.34;
+            const topAnchor = evalFemaleHeadSurf(eyeCenterAz, lidElevTop, 0.0078);
+            const lidPivot = new THREE.Group();
+            lidPivot.position.copy(topAnchor);
+
+            const lidGeo = buildCurvedFacePatch(lidAzMin, lidAzMax, lidElevBot, lidElevTop, 10, 8, 0.0078);
+            lidGeo.translate(-topAnchor.x, -topAnchor.y, -topAnchor.z);
+            const lidMesh = new THREE.Mesh(lidGeo, femaleSkinMat);
+            lidMesh.renderOrder = 3;
+            lidPivot.add(lidMesh);
+
+            // Nét mi ngang mảnh tối trên cạnh dưới mí mắt khi chớp xuống
+            const lashPts = [];
+            for (let k = 0; k <= 8; k++) {
+              const az = THREE.MathUtils.lerp(lidAzMin + 0.02, lidAzMax - 0.02, k / 8);
+              const lp = evalFemaleHeadSurf(az, lidElevBot + 0.015, 0.0092).sub(topAnchor);
+              lashPts.push(lp);
+            }
+            const lashBar = new THREE.Mesh(
+              new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lashPts), 10, 0.0032, 5, false),
+              lidLashMat
+            );
+            lashBar.renderOrder = 4;
+            lidPivot.add(lashBar);
+
+            lidPivot.visible = false;
+            lidPivot.scale.y = 0;
+            headGroup.add(lidPivot);
+            eyelids.push(lidPivot);
+          }
+        } else {
+          // Nam: giữ nguyên 100% phom đầu & mí mắt cũ
+          const headGeo = new THREE.SphereGeometry(0.195, 28, 22);
+          const headMesh = new THREE.Mesh(headGeo, maleHeadMat);
+          headMesh.rotation.y = -Math.PI / 2;
+          headMesh.scale.set(0.96, 1.12, 0.98);
+          headGroup.add(headMesh);
+
+          const lidGeo = new THREE.SphereGeometry(0.197, 12, 8, -0.26, 0.52, 1.38, 0.24);
+          for (const s of [-1, 1]) {
+            const lidPivot = new THREE.Group();
+            lidPivot.position.set(s * 0.056, 0.032, 0.008);
+            const lidMesh = new THREE.Mesh(lidGeo, skinMat);
+            lidMesh.rotation.y = -Math.PI / 2 + s * 0.24;
+            lidMesh.scale.set(0.96, 1.12, 0.98);
+            lidPivot.add(lidMesh);
+            lidPivot.scale.y = 0;
+            lidPivot.visible = false;
+            headGroup.add(lidPivot);
+            eyelids.push(lidPivot);
+          }
         }
 
-        // 4) Tóc chi tiết mượt (Nữ: nâu đỏ đồng ấm gợn sóng dài, rẽ ngôi lộ trán, KHÔNG mái/nón/nơ; Nam: Textured Crop giữ nguyên)
+        // 4) Tóc chi tiết mượt (Nữ: giữ nguyên màu nâu đỏ đồng & kiểu sóng dài, chỉ hạ nhẹ gốc tóc ôm khít phom đầu tròn ngắn mới; Nam: Textured Crop giữ nguyên)
         if (!isMale) {
-          // Lớp nền ôm kín phía sau đầu & hai bên thái dương (để hở hoàn toàn vầng trán và khuôn mặt tại phi = PI)
+          // Lớp nền ôm kín phía sau đầu & hai bên thái dương (hạ nhẹ ôm phom đầu tròn ngắn, để thoáng hoàn toàn mặt trước)
           const fBackCap = new THREE.Mesh(
-            new THREE.SphereGeometry(0.200, 26, 20, -Math.PI * 0.68, Math.PI * 1.36, 0.06, Math.PI * 0.78),
+            new THREE.SphereGeometry(0.198, 26, 20, -Math.PI * 0.68, Math.PI * 1.36, 0.06, Math.PI * 0.78),
             femaleHairInnerMat
           );
           fBackCap.rotation.y = -Math.PI / 2;
-          fBackCap.scale.set(1.04, 1.07, 1.02);
-          fBackCap.position.set(0, 0.010, -0.014);
+          fBackCap.scale.set(1.09, 0.98, 1.02);
+          fBackCap.position.set(0, -0.002, -0.014);
           headGroup.add(fBackCap);
 
-          // Lớp cầu nối đỉnh đầu kín mượt (tránh khe chữ V hở da đầu ở ngôi giữa)
+          // Lớp cầu nối đỉnh đầu kín mượt (hạ nhẹ giúp trán gọn cân đối khi không mái, không hở khe ngôi giữa)
           const fCrownBridge = new THREE.Mesh(
-            new THREE.SphereGeometry(0.192, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.34),
+            new THREE.SphereGeometry(0.190, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.36),
             femaleHairInnerMat
           );
-          fCrownBridge.scale.set(0.98, 0.92, 1.02);
-          fCrownBridge.position.set(0, 0.045, -0.018);
-          fCrownBridge.rotation.x = -0.14;
+          fCrownBridge.scale.set(1.04, 0.84, 1.02);
+          fCrownBridge.position.set(0, 0.028, -0.012);
+          fCrownBridge.rotation.x = -0.08;
           headGroup.add(fCrownBridge);
 
-          // 2 mái vòm rẽ ngôi giữa mềm mại trên đỉnh đầu (khít tự nhiên, lộ rõ vầng trán, không che mắt)
+          // 2 mái vòm rẽ ngôi giữa mềm mại trên đỉnh đầu (hạ thấp nhẹ ôm sát trán, tuyệt đối không cắt mái)
           for (const s of [-1, 1]) {
             const partDome = new THREE.Mesh(
-              new THREE.SphereGeometry(0.146, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
+              new THREE.SphereGeometry(0.146, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.54),
               femaleHairMat
             );
-            partDome.scale.set(0.88, 0.72, 1.14);
-            partDome.position.set(s * 0.064, 0.128, -0.012);
+            partDome.scale.set(0.92, 0.66, 1.12);
+            partDome.position.set(s * 0.066, 0.104, -0.006);
             partDome.rotation.z = -s * 0.32;
-            partDome.rotation.x = -0.18;
+            partDome.rotation.x = -0.14;
             headGroup.add(partDome);
           }
 
@@ -7168,35 +7275,35 @@
             headGroup.add(new THREE.Mesh(geo, mat));
           };
 
-          // Nhiều tầng dải tóc gợn sóng ôm hai bên má (không che mắt to), rủ mềm qua vai & lưng (an toàn với sofa và vai nam)
+          // Nhiều tầng dải tóc gợn sóng ôm hai bên má (hạ nhẹ điểm bắt đầu ôm đầu tròn ngắn, tách ngoài để không che đuôi mắt to)
           for (const s of [-1, 1]) {
-            const xLimit = s < 0 ? 0.90 : 1.0; // Bên phía chồng (-X) giữ gọn hơn 10% để tuyệt đối không chạm vai chồng
+            const xLimit = s < 0 ? 0.92 : 1.0; // Bên phía chồng (-X) giữ gọn để không chạm vai chồng
             // Tầng 1: dải sóng chính rẽ ngôi ôm nhẹ ngoài gò má, buông dài qua vai xuống trước ngực/tay áo trắng
             addWavyHairRibbon([
-              [s * 0.025, 0.205, 0.095],
-              [s * 0.145 * xLimit, 0.145, 0.132],
-              [s * 0.205 * xLimit, 0.005, 0.108],
-              [s * 0.215 * xLimit, -0.19, 0.088],
-              [s * 0.195 * xLimit, -0.40, 0.078],
-              [s * 0.210 * xLimit, -0.60, 0.058]
+              [s * 0.025, 0.172, 0.098],
+              [s * 0.165 * xLimit, 0.118, 0.126],
+              [s * 0.222 * xLimit, -0.010, 0.098],
+              [s * 0.225 * xLimit, -0.195, 0.084],
+              [s * 0.200 * xLimit, -0.40, 0.076],
+              [s * 0.214 * xLimit, -0.60, 0.056]
             ], 0.068, 0.026, s * 0.024, 0.018, 3.2, s > 0 ? 0.3 : 1.7, femaleHairMat);
 
             // Tầng 2: dải sóng mềm phủ bên ngoài thái dương rủ ngang vai trước
             addWavyHairRibbon([
-              [s * 0.065, 0.190, 0.045],
-              [s * 0.195 * xLimit, 0.085, 0.052],
-              [s * 0.238 * xLimit, -0.10, 0.032],
-              [s * 0.232 * xLimit, -0.32, 0.036],
-              [s * 0.248 * xLimit, -0.56, 0.015]
+              [s * 0.068, 0.162, 0.044],
+              [s * 0.208 * xLimit, 0.068, 0.048],
+              [s * 0.246 * xLimit, -0.105, 0.028],
+              [s * 0.236 * xLimit, -0.32, 0.034],
+              [s * 0.250 * xLimit, -0.56, 0.014]
             ], 0.076, 0.030, s * 0.028, 0.020, 3.6, s > 0 ? 1.4 : 0.4, femaleHairMat);
 
             // Tầng 3: dải sóng hông sau xòe bồng bềnh sau vai
             addWavyHairRibbon([
-              [s * 0.095, 0.155, -0.055],
-              [s * 0.215 * xLimit, -0.02, -0.095],
-              [s * 0.228 * xLimit, -0.25, -0.118],
-              [s * 0.235 * xLimit, -0.49, -0.115],
-              [s * 0.220 * xLimit, -0.64, -0.105]
+              [s * 0.098, 0.135, -0.055],
+              [s * 0.222 * xLimit, -0.03, -0.095],
+              [s * 0.232 * xLimit, -0.25, -0.118],
+              [s * 0.238 * xLimit, -0.49, -0.115],
+              [s * 0.222 * xLimit, -0.64, -0.105]
             ], 0.082, 0.032, s * 0.026, 0.016, 3.0, s > 0 ? 2.1 : 0.9, femaleHairInnerMat);
           }
 
@@ -7209,8 +7316,8 @@
           ];
           backStrands.forEach(({ x, ph, mat }) => {
             addWavyHairRibbon([
-              [x * 0.72, 0.145, -0.135],
-              [x * 1.06, -0.04, -0.175],
+              [x * 0.72, 0.125, -0.135],
+              [x * 1.06, -0.05, -0.175],
               [x * 1.02, -0.26, -0.172],
               [x * 1.12, -0.48, -0.162],
               [x * 1.06, -0.64, -0.150]
@@ -7415,8 +7522,8 @@
           eyelids,
           mugSteam: mugSteamRef,
           breathPhase: isMale ? 0.0 : 1.85,
-          blinkPeriod: isMale ? 4.4 : 3.5,
-          blinkOffset: isMale ? 1.2 : 2.6
+          blinkPeriod: isMale ? 4.4 : 3.8,
+          blinkElapsed: isMale ? 1.8 : 2.2
         });
       };
 
@@ -11724,7 +11831,9 @@
       if (coupleDynamicMats) {
         // Tự động hạ emissive bù ấm khi đèn chùm trần BẬT để không bị cháy sáng Bloom, tăng vừa phải khi TẮT để khử sạch ám xanh cực quang
         coupleDynamicMats.femaleSkinMat.emissiveIntensity = THREE.MathUtils.lerp(0.36, 0.22, ceilingLightBlend);
-        coupleDynamicMats.femaleHeadMat.emissiveIntensity = THREE.MathUtils.lerp(0.34, 0.20, ceilingLightBlend);
+        coupleDynamicMats.femaleFaceDecalMat.color
+          .copy(coupleDynamicMats.faceDecalOffColor)
+          .lerp(coupleDynamicMats.faceDecalOnColor, ceilingLightBlend);
         coupleDynamicMats.warmWhiteMat.emissiveIntensity = THREE.MathUtils.lerp(0.38, 0.20, ceilingLightBlend);
         const sageEm = THREE.MathUtils.lerp(0.26, 0.12, ceilingLightBlend);
         coupleDynamicMats.sageMat.emissiveIntensity = sageEm;
@@ -11787,14 +11896,22 @@
           c.upperBody.position.y = c.baseBodyY + breath * 0.008;
           c.headGroup.rotation.z = c.baseHeadZ + Math.sin(time * 0.62 + c.breathPhase) * 0.028;
           c.headGroup.rotation.x = c.baseHeadX + Math.sin(time * 0.48 + c.breathPhase * 1.3) * 0.016;
-          const blinkCycle = (time + c.blinkOffset) % c.blinkPeriod;
+          // Cơ chế chớp mắt an toàn: dùng blinkElapsed cục bộ + clamp dt <= 0.05s, luôn khóa visible=false & scale.y=0 ngoài 0.14s chớp
           if (c.eyelids && c.eyelids.length) {
-            const blinking = blinkCycle < 0.14;
-            const lidScale = blinking ? Math.max(0.05, Math.sin((blinkCycle / 0.14) * Math.PI)) : 0.02;
-            c.eyelids[0].visible = blinking;
-            c.eyelids[1].visible = blinking;
-            c.eyelids[0].scale.y = lidScale;
-            c.eyelids[1].scale.y = lidScale;
+            c.blinkElapsed = (c.blinkElapsed + Math.min(0.05, dt)) % c.blinkPeriod;
+            const blinking = c.blinkElapsed < 0.14;
+            if (blinking) {
+              const lidScale = Math.max(0.05, Math.sin((c.blinkElapsed / 0.14) * Math.PI));
+              c.eyelids[0].visible = true;
+              c.eyelids[1].visible = true;
+              c.eyelids[0].scale.y = lidScale;
+              c.eyelids[1].scale.y = lidScale;
+            } else {
+              c.eyelids[0].visible = false;
+              c.eyelids[1].visible = false;
+              c.eyelids[0].scale.y = 0;
+              c.eyelids[1].scale.y = 0;
+            }
           }
           if (c.mugSteam) {
             c.mugSteam.position.y = 0.070 + Math.sin(time * 1.9) * 0.012;
