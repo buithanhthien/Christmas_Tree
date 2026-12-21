@@ -24,10 +24,11 @@ Christmas_Tree/
     │   └── math.js             # Easing, seeded RNG, đường cong xoắn ốc cây thông
     ├── scene/
     │   ├── envMap.js           # Procedural PMREM Environment Map
-    │   ├── room.js             # [Đợt 2] Sàn gỗ, thảm, phòng khách, cửa sổ vòm, cực quang, rèm
-    │   ├── furniture.js        # [Đợt 2] Lò sưởi, kệ sách, góc cửa vòm, đèn chùm, công tắc đôi
-    │   ├── seatingAndCouple.js # [Đợt 2] Sofa, bàn trà, ghế đơn & 2 nhân vật vợ chồng
-    │   ├── gifts.js            # [Đợt 2] Hộp quà 3D quanh gốc cây
+    │   ├── room.js             # Sàn gỗ, thảm tròn, phòng khách 360°, cửa sổ vòm, cực quang, rèm, vòng hoa
+    │   ├── furniture.js        # Lò sưởi, kệ sách, góc cửa vòm, đèn chùm, công tắc đôi, két sắt 2 tầng
+    │   ├── seatingAndCouple.js # Sofa, gối, chăn, ghế đơn, đèn sàn, bàn trà, cuộn thư
+    │   ├── couple.js           # 2 nhân vật vợ chồng trên sofa (tách riêng để dễ chỉnh tóc/mặt/da)
+    │   ├── gifts.js            # 9 hộp quà 3D quanh gốc cây & trải thảm tròn
     │   ├── tree.js             # [Đợt 3] Thân cây, tán lá InstancedMesh, dây đèn, quả châu, sao đỉnh
     │   └── atmosphere.js       # [Đợt 3] Tuyết ngoài trời, bụi sáng trong phòng, bokeh
     ├── features/
@@ -48,8 +49,12 @@ index.html
         ├── ./src/config.js
         ├── ./src/context.js
         ├── ./src/utils/math.js      --> ./src/config.js, three
-        ├── ./src/scene/envMap.js    --> ./src/config.js, ./src/utils/math.js, three
-        └── (các module Đợt 2–4 nhận ctx từ main)
+        ├── ./src/scene/envMap.js          --> ./src/config.js, ./src/utils/math.js, three
+        ├── ./src/scene/room.js            --> ./src/config.js, ./src/utils/math.js, three
+        ├── ./src/scene/furniture.js       --> ./src/config.js, ./src/utils/math.js, three
+        ├── ./src/scene/seatingAndCouple.js--> ./src/scene/couple.js, ./src/config.js, ./src/utils/math.js, three
+        ├── ./src/scene/gifts.js           --> ./src/config.js, ./src/utils/math.js, three
+        └── (các module Đợt 3–4 nhận ctx từ main)
 ```
 
 ## 4. Lộ trình thực hiện theo đợt (An toàn — kiểm chứng từng đợt)
@@ -59,6 +64,6 @@ index.html
   2. `src/config.js`
   3. `src/utils/math.js`
   4. `src/scene/envMap.js` + `src/context.js`
-- **Đợt 2 (Chờ duyệt):** Tách bối cảnh phòng khách (`room.js`, `furniture.js`, `seatingAndCouple.js`, `gifts.js`).
+- **Đợt 2 (Hoàn tất):** Tách bối cảnh phòng khách (`room.js`, `furniture.js`, `seatingAndCouple.js`, `couple.js`, `gifts.js`) + thêm favicon SVG nội tuyến hết lỗi 404 `/favicon.ico`.
 - **Đợt 3 (Chờ duyệt):** Tách cây thông & bầu khí quyển (`tree.js`, `atmosphere.js`) và nhóm tương tác (`vaultCrypto.js`, `album.js`, `safeAndDoor.js`, `letter.js`).
 - **Đợt 4 (Chờ duyệt):** Tách `audio/music.js` và đưa phần điều phối chính ra `src/main.js` (thu gọn `index.html` còn ~100 dòng HTML sạch).
