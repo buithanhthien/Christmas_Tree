@@ -6988,11 +6988,21 @@
           }
         }
 
-        // 4) Tóc chi tiết mượt (Nữ: giữ nguyên màu nâu sẫm hiện tại, ôm sát sọ rẽ ngôi chữ V ngược mềm qua thái dương, sóng chữ S dài đổ SAU vai lệch bồng bềnh bên TRÁI màn hình; Nam: giữ nguyên)
+        // 4) Tóc chi tiết mượt (Nữ: giữ nguyên họ màu nâu sẫm hiện tại, mái rẽ thoáng mềm có độ phồng chân tóc, lớp backSheet kín sau cổ/vai & 17 lọn sóng chữ S so le nhiều tầng; Nam: giữ nguyên)
         if (!isMale) {
-          // A. Lớp tóc nền (hair cap) mỏng gọn ôm sát hộp sọ mới, đường chân tóc mở chéo chữ V ngược mềm (bo tròn dịu ở đỉnh ngôi, KHÔNG dồ trán, KHÔNG dây gồ tách rời)
-          const capSegU = 44;
-          const capSegV = 20;
+          // Sắc độ highlight rất nhẹ trong cùng họ màu nâu sẫm để bắt sáng vào gờ sóng chữ S (không đổi sang nâu đỏ sáng)
+          const femaleHairHighlightMat = new THREE.MeshStandardMaterial({
+            map: femaleHairTex,
+            color: '#d8beae',
+            emissive: '#582210',
+            emissiveIntensity: 0.22,
+            roughness: 0.68,
+            metalness: 0.0
+          });
+
+          // A. Lớp tóc nền (hair cap) ôm hộp sọ có độ phồng chân tóc (root lift) & gờ thớ mảnh, đường chân tóc cao thoáng bo chữ S mềm qua hai góc trán (hết dáng mũ cứng/tam giác sụp sát mắt)
+          const capSegU = 48;
+          const capSegV = 22;
           const capPos = [];
           const capUvs = [];
           const capIdx = [];
@@ -7000,31 +7010,33 @@
             const tv = iv / capSegV; // 0 = đỉnh đầu (elev = PI/2), 1 = đường chân tóc / gáy
             for (let iu = 0; iu <= capSegU; iu++) {
               const tu = iu / capSegU;
-              const azim = -Math.PI + tu * Math.PI * 2; // 0 = chính giữa trán (+Z), +-PI = chính giữa gáy (-Z)
+              const azim = -Math.PI + tu * Math.PI * 2; // 0 = chính giữa trán (+Z), +-PI = gáy (-Z)
               const absAz = Math.abs(azim);
 
-              // Đường chân tóc mở chéo chữ V ngược bo mềm: đỉnh ngôi elev ≈ 0.56, lướt cong mềm qua thái dương vén ra sau tai (elev ≈ -0.34), sau gáy -0.62
+              // Đường chân tóc cao thoáng ở 2 góc trán trên rồi lượn mềm chữ S vòng ngoài gò má ra sau tai
               let bottomElev;
-              if (absAz < 1.28) {
-                const tFront = absAz / 1.28;
-                const smoothDrop = Math.pow(Math.sin(tFront * Math.PI * 0.5), 1.35);
-                bottomElev = 0.56 - 0.90 * smoothDrop;
+              if (absAz < 1.32) {
+                const tFront = absAz / 1.32;
+                // Giữ vòm trán cao dịu (0.66 -> ~0.48 ở góc trán), sau đó mới uốn cong mềm xuống sau tai (-0.36)
+                const archDrop = 0.24 * Math.pow(tFront, 1.8) + 0.78 * Math.pow(Math.max(0, (tFront - 0.28) / 0.72), 1.55);
+                bottomElev = 0.66 - archDrop;
               } else {
-                const tBack = (absAz - 1.28) / (Math.PI - 1.28);
-                bottomElev = -0.34 - 0.28 * Math.sin(tBack * Math.PI * 0.5);
+                const tBack = (absAz - 1.32) / (Math.PI - 1.32);
+                bottomElev = -0.36 - 0.34 * Math.sin(tBack * Math.PI * 0.5);
               }
               const elev = THREE.MathUtils.lerp(Math.PI * 0.495, bottomElev, tv);
 
-              // Độ dày mỏng gọn ôm sát đỉnh đầu (rãnh ngôi giữa mềm tự nhiên, phồng rất dịu phía thái dương/sau đầu, vuốt mỏng ở viền chân tóc)
-              const partGroove = 1.0 - 0.52 * Math.exp(-Math.pow(absAz / 0.12, 2)) * Math.max(0, 1.0 - tv * 1.1);
-              const edgeTaper = tv > 0.82 ? THREE.MathUtils.lerp(1.0, 0.22, (tv - 0.82) / 0.18) : 1.0;
-              const templeWave = 1.0 + 0.18 * Math.sin(tv * Math.PI) * Math.exp(-Math.pow((absAz - 1.15) / 0.55, 2));
-              const backFullness = absAz > 1.45 ? 1.22 : 1.0;
-              const pushOut = 0.017 * partGroove * edgeTaper * templeWave * backFullness + 0.003;
+              // Độ phồng chân tóc tự nhiên hai bên ngôi rẽ + gờ thớ sợi dọc mảnh để hết cảm giác mũ trơn lì
+              const partGroove = 1.0 - 0.50 * Math.exp(-Math.pow(absAz / 0.10, 2)) * Math.max(0, 1.0 - tv * 1.15);
+              const rootLift = 1.0 + 0.34 * Math.exp(-Math.pow((absAz - 0.36) / 0.32, 2)) * Math.sin(tv * Math.PI * 0.85);
+              const strandRib = 1.0 + 0.14 * Math.sin(azim * 18.0) * Math.sin(tv * Math.PI);
+              const edgeTaper = tv > 0.84 ? THREE.MathUtils.lerp(1.0, 0.25, (tv - 0.84) / 0.16) : 1.0;
+              const backFullness = absAz > 1.45 ? 1.24 : 1.0;
+              const pushOut = 0.019 * partGroove * rootLift * strandRib * edgeTaper * backFullness + 0.004;
 
               const p = evalFemaleHeadSurf(azim, elev, pushOut);
               capPos.push(p.x, p.y, p.z);
-              capUvs.push(tu * 2.4, tv * 1.4);
+              capUvs.push(tu * 2.6, tv * 1.5);
             }
           }
           for (let iv = 0; iv < capSegV; iv++) {
@@ -7041,10 +7053,51 @@
           hairCapGeo.computeVertexNormals();
           headGroup.add(new THREE.Mesh(hairCapGeo, femaleHairMat));
 
-          // Helper dựng dải tóc gợn sóng chữ S bản dẹt thuôn mịn ở cả gốc (chìm mượt vào hairCapGeo) lẫn ngọn (tự động ép z >= -0.184 tránh xuyên tựa lưng sofa)
+          // B. Lớp nền sau đầu–gáy–lưng (backSheet) chạy liền mạch từ sau tai trái qua gáy sang sau tai phải, bám sát sau cổ & mặt sau hai bờ vai (xóa sạch khe hở tam giác cạnh cổ/vai)
+          const bsSegU = 22;
+          const bsSegV = 16;
+          const bsPos = [];
+          const bsUvs = [];
+          const bsIdx = [];
+          for (let iv = 0; iv <= bsSegV; iv++) {
+            const tv = iv / bsSegV; // 0 = gáy (y=0.05), 1 = ngang lưng dưới (y=-0.62)
+            const py = THREE.MathUtils.lerp(0.05, -0.62, tv);
+            // Mở rộng dần mượt về bên trái màn hình (local -X, phía bàn trà) nhưng giữ gọn phía bạn nam (local +X <= 0.185)
+            const xMin = THREE.MathUtils.lerp(-0.155, -0.305, Math.pow(tv, 0.78));
+            const xMax = THREE.MathUtils.lerp(0.148, 0.180, Math.pow(tv, 0.75));
+            for (let iu = 0; iu <= bsSegU; iu++) {
+              const tu = iu / bsSegU;
+              const px = THREE.MathUtils.lerp(xMin, xMax, tu);
+              const edgeFactor = Math.abs(tu - 0.5) * 2.0; // 0 giữa gáy, 1 hai biên
+              // Uốn cong ôm sau cổ & vai, giữ z >= -0.182 tránh xuyên tựa lưng sofa
+              const baseZ = THREE.MathUtils.lerp(-0.112, -0.160, Math.min(1, tv * 1.4)) + (1.0 - edgeFactor * edgeFactor) * -0.016 + edgeFactor * 0.032 * (1.0 - tv * 0.5);
+              const waveZ = Math.sin(tv * Math.PI * 5.2 + tu * 4.2) * 0.012 * Math.sin(tv * Math.PI);
+              const waveX = Math.sin(tv * Math.PI * 5.4 + tu * 2.4) * 0.018 * (tv > 0.15 ? 1 : tv / 0.15);
+              const pz = Math.max(-0.182, Math.min(-0.055, baseZ + waveZ));
+              bsPos.push(px + waveX, py, pz);
+              bsUvs.push(tu * 2.0, tv * 2.0);
+            }
+          }
+          for (let iv = 0; iv < bsSegV; iv++) {
+            for (let iu = 0; iu < bsSegU; iu++) {
+              const a = iv * (bsSegU + 1) + iu;
+              const b = a + bsSegU + 1;
+              bsIdx.push(a, b, a + 1, b, b + 1, a + 1);
+            }
+          }
+          const backSheetGeo = new THREE.BufferGeometry();
+          backSheetGeo.setAttribute('position', new THREE.Float32BufferAttribute(bsPos, 3));
+          backSheetGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bsUvs, 2));
+          backSheetGeo.setIndex(bsIdx);
+          backSheetGeo.computeVertexNormals();
+          const backSheetMat = femaleHairInnerMat.clone();
+          backSheetMat.side = THREE.DoubleSide;
+          headGroup.add(new THREE.Mesh(backSheetGeo, backSheetMat));
+
+          // Helper dựng dải lọn tóc dẹt bản vừa có sóng chữ S rõ nét (3-4 nhịp scalloped) & đầu mũi bo mềm tách từng lọn (tuyệt đối không gộp chóp nhọn)
           const addWavyHairRibbon = (ctrlPts, widthBase, thickBase, waveAmpX, waveAmpZ, waveFreq, phase, mat) => {
             const curve = new THREE.CatmullRomCurve3(ctrlPts.map((p) => new THREE.Vector3(...p)));
-            const segs = 28;
+            const segs = 34;
             const ringPts = 10;
             const pos = [];
             const uvs = [];
@@ -7054,9 +7107,10 @@
               const t = i / segs;
               const p = curve.getPoint(t);
               const tang = curve.getTangent(t).normalize();
-              const waveEnv = Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.88);
+              // Biên độ sóng chữ S nổi rõ dọc toàn thân lọn từ ngang má/cổ tới đuôi (3-4 nhịp sóng mềm nhấp nhô)
+              const waveEnv = Math.sin(Math.min(1, t * 1.12) * Math.PI * 0.90) * (0.25 + 0.75 * Math.min(1, t * 3.2));
               const wx = Math.sin(t * Math.PI * waveFreq + phase) * waveAmpX * waveEnv;
-              const wz = Math.cos(t * Math.PI * waveFreq + phase * 0.7) * waveAmpZ * waveEnv;
+              const wz = Math.cos(t * Math.PI * waveFreq + phase * 0.85) * waveAmpZ * waveEnv;
               const cz = Math.max(-0.184, p.z + wz); // Clearance an toàn với tựa lưng sofa
               const center = new THREE.Vector3(p.x + wx, p.y, cz);
 
@@ -7065,10 +7119,11 @@
               side.normalize();
               const norm = new THREE.Vector3().crossVectors(side, tang).normalize();
 
+              // Gốc chìm mượt vào hairCapGeo; đuôi bo mềm tự nhiên (taper mượt, giữ độ mềm không nhọn sắc như vây cá)
               const rootBlend = Math.min(1, t * 4.5);
-              const taper = Math.sin(Math.pow(1 - t, 0.72) * Math.PI * 0.5) * (0.18 + 0.82 * rootBlend);
-              const w = widthBase * Math.max(0.12, taper);
-              const th = thickBase * Math.max(0.14, taper);
+              const tipBlend = t > 0.78 ? Math.cos(((t - 0.78) / 0.22) * Math.PI * 0.48) : 1.0;
+              const w = widthBase * (0.24 + 0.76 * rootBlend) * Math.max(0.22, tipBlend);
+              const th = thickBase * (0.28 + 0.72 * rootBlend) * Math.max(0.26, tipBlend);
 
               for (let j = 0; j <= ringPts; j++) {
                 const a = (j / ringPts) * Math.PI * 2;
@@ -7078,7 +7133,7 @@
                 const vy = center.y + side.y * ca * w + norm.y * sa * th;
                 const vz = Math.max(-0.192, center.z + side.z * ca * w + norm.z * sa * th);
                 pos.push(vx, vy, vz);
-                uvs.push(j / ringPts, t * 2.2);
+                uvs.push(j / ringPts, t * 2.4);
               }
             }
             for (let i = 0; i < segs; i++) {
@@ -7096,56 +7151,60 @@
             headGroup.add(new THREE.Mesh(geo, mat));
           };
 
-          // B. Khối tóc gợn sóng chữ S DÀY BỒNG BỀNH lệch sang bên TRÁI màn hình (local -X, phía bàn trà) — mọc mượt từ sau thái dương/sau tai, xòe dần từ ngang cổ xuống sau vai & cánh tay (KHÔNG gồ đỉnh đầu, KHÔNG chắn trước ngực)
-          const leftFullWaves = [
-            {
-              pts: [[-0.145, 0.068, 0.008], [-0.198, -0.025, -0.042], [-0.268, -0.175, -0.068], [-0.328, -0.375, -0.082], [-0.315, -0.565, -0.092], [-0.275, -0.715, -0.098]],
-              w: 0.084, th: 0.030, ax: -0.036, az: 0.018, fq: 3.6, ph: 0.2, mat: femaleHairMat
-            },
-            {
-              pts: [[-0.148, 0.055, -0.048], [-0.218, -0.055, -0.092], [-0.305, -0.225, -0.112], [-0.365, -0.425, -0.120], [-0.335, -0.615, -0.124], [-0.285, -0.740, -0.126]],
-              w: 0.092, th: 0.034, ax: -0.042, az: 0.020, fq: 3.4, ph: 1.4, mat: femaleHairMat
-            },
-            {
-              pts: [[-0.142, 0.045, -0.098], [-0.228, -0.095, -0.132], [-0.298, -0.285, -0.146], [-0.328, -0.505, -0.148], [-0.288, -0.690, -0.148]],
-              w: 0.090, th: 0.034, ax: -0.034, az: 0.015, fq: 3.1, ph: 2.5, mat: femaleHairInnerMat
-            },
-            {
-              pts: [[-0.152, 0.018, -0.118], [-0.245, -0.135, -0.140], [-0.342, -0.335, -0.142], [-0.348, -0.535, -0.146], [-0.302, -0.680, -0.148]],
-              w: 0.082, th: 0.030, ax: -0.038, az: 0.016, fq: 3.8, ph: 0.9, mat: femaleHairMat
-            }
-          ];
-          leftFullWaves.forEach((l) => addWavyHairRibbon(l.pts, l.w, l.th, l.ax, l.az, l.fq, l.ph, l.mat));
-
-          // C. Phía bên PHẢI màn hình (local +X, sát bạn nam): ít lớp, vén gọn mượt sau tai & sau vai (x <= 0.195, tuyệt đối KHÔNG chạm vai/tay áo nam)
-          const rightCompactWaves = [
-            {
-              pts: [[0.142, 0.062, -0.005], [0.172, -0.035, -0.062], [0.188, -0.185, -0.102], [0.184, -0.385, -0.120], [0.168, -0.580, -0.130]],
-              w: 0.064, th: 0.025, ax: 0.015, az: 0.012, fq: 3.2, ph: 0.7, mat: femaleHairMat
-            },
-            {
-              pts: [[0.135, 0.048, -0.078], [0.176, -0.075, -0.128], [0.182, -0.275, -0.145], [0.172, -0.485, -0.152], [0.156, -0.650, -0.155]],
-              w: 0.072, th: 0.028, ax: 0.014, az: 0.012, fq: 3.0, ph: 2.1, mat: femaleHairInnerMat
-            }
-          ];
-          rightCompactWaves.forEach((r) => addWavyHairRibbon(r.pts, r.w, r.th, r.ax, r.az, r.fq, r.ph, r.mat));
-
-          // D. Lớp phủ kín mượt mặt sau lưng từ gáy xuống quá ngang lưng (z luôn >= -0.184, không xuyên tựa lưng sofa)
-          const backStrands = [
-            { x: -0.145, ph: 0.3, mat: femaleHairInnerMat },
-            { x: -0.058, ph: 1.6, mat: femaleHairMat },
-            { x:  0.038, ph: 2.7, mat: femaleHairMat },
-            { x:  0.118, ph: 1.1, mat: femaleHairInnerMat }
-          ];
-          backStrands.forEach(({ x, ph, mat }) => {
+          // C. 6 dải tóc mảnh chạy dọc từ đỉnh ngôi rẽ ôm tỏa sang hai bên thái dương (tạo thớ tóc tự nhiên thay vì mũ trơn, không che mắt)
+          for (const s of [-1, 1]) {
+            const isLeft = s < 0;
+            // Dải góc trán trên uốn vòng ngoài gò má ra sau tai
             addWavyHairRibbon([
-              [x * 0.78, 0.065, -0.135],
-              [x * 1.04, -0.085, -0.165],
-              [x * 1.04, -0.295, -0.168],
-              [x * 1.08, -0.505, -0.165],
-              [x * 1.00, -0.670, -0.158]
-            ], 0.086, 0.030, 0.020, 0.012, 3.1, ph, mat);
-          });
+              [s * 0.022, 0.164, 0.082],
+              [s * 0.105, 0.132, 0.095],
+              [s * 0.168, 0.048, 0.048],
+              [s * 0.184, -0.055, -0.025],
+              [s * (isLeft ? 0.215 : 0.172), -0.215, -0.068]
+            ], 0.036, 0.015, s * (isLeft ? 0.018 : 0.010), 0.010, 3.8, isLeft ? 0.2 : 1.5, femaleHairHighlightMat);
+
+            // Dải đỉnh thái dương giữa ôm xuống sau tai
+            addWavyHairRibbon([
+              [s * 0.032, 0.174, 0.012],
+              [s * 0.138, 0.122, 0.018],
+              [s * 0.186, 0.015, -0.028],
+              [s * (isLeft ? 0.228 : 0.176), -0.145, -0.072],
+              [s * (isLeft ? 0.258 : 0.170), -0.345, -0.095]
+            ], 0.044, 0.018, s * (isLeft ? 0.026 : 0.012), 0.012, 4.4, isLeft ? 1.1 : 2.4, femaleHairMat);
+          }
+
+          // D. 12 lọn sóng chữ S nhiều tầng so le phía bên TRÁI màn hình (local -X, phía bàn trà)
+          // Tỏa đều từ thái dương -> sau tai -> gáy, rủ thẳng xuôi sát sau tay áo phồng trắng rồi xòe sóng 3-4 nhịp rõ rệt (tuyệt đối không tụ đuôi ngựa hay chụm nhọn)
+          const leftLayeredWaves = [
+            // Tầng trong (ngắn hơn, ôm sát sau vai áo phồng, xóa khe hở cổ-vai)
+            { pts: [[-0.148, 0.065, 0.010], [-0.186, -0.065, -0.035], [-0.215, -0.215, -0.060], [-0.225, -0.365, -0.072]], w: 0.054, th: 0.020, ax: -0.032, az: 0.015, fq: 5.2, ph: 0.3, mat: femaleHairMat },
+            { pts: [[-0.142, 0.050, -0.032], [-0.192, -0.095, -0.068], [-0.232, -0.255, -0.085], [-0.242, -0.415, -0.095]], w: 0.058, th: 0.022, ax: -0.036, az: 0.016, fq: 5.4, ph: 1.8, mat: femaleHairInnerMat },
+            { pts: [[-0.128, 0.042, -0.078], [-0.188, -0.125, -0.112], [-0.220, -0.295, -0.125], [-0.215, -0.465, -0.132]], w: 0.062, th: 0.024, ax: -0.030, az: 0.014, fq: 5.0, ph: 3.1, mat: femaleHairInnerMat },
+
+            // Tầng giữa (dài qua khuỷu tay, sóng chữ S đan xen tạo độ dày bồng bềnh)
+            { pts: [[-0.155, 0.072, -0.008], [-0.218, -0.075, -0.048], [-0.268, -0.245, -0.068], [-0.282, -0.415, -0.080], [-0.265, -0.555, -0.092]], w: 0.060, th: 0.022, ax: -0.046, az: 0.018, fq: 5.8, ph: 0.7, mat: femaleHairHighlightMat },
+            { pts: [[-0.152, 0.060, -0.045], [-0.228, -0.095, -0.082], [-0.285, -0.275, -0.098], [-0.298, -0.455, -0.108], [-0.275, -0.595, -0.115]], w: 0.064, th: 0.024, ax: -0.048, az: 0.018, fq: 5.6, ph: 2.1, mat: femaleHairMat },
+            { pts: [[-0.145, 0.045, -0.088], [-0.225, -0.125, -0.122], [-0.275, -0.315, -0.135], [-0.285, -0.495, -0.142], [-0.258, -0.625, -0.145]], w: 0.066, th: 0.024, ax: -0.042, az: 0.016, fq: 5.4, ph: 3.6, mat: femaleHairInnerMat },
+            { pts: [[-0.135, 0.032, -0.118], [-0.205, -0.145, -0.148], [-0.245, -0.335, -0.155], [-0.248, -0.525, -0.158], [-0.222, -0.645, -0.158]], w: 0.068, th: 0.025, ax: -0.038, az: 0.014, fq: 5.2, ph: 1.2, mat: femaleHairInnerMat },
+
+            // Tầng rìa ngoài (dài nhất ngang eo, tạo đường biên scalloped 3-4 nhịp sóng chữ S rõ rệt giống ảnh mẫu, đuôi tách lọn so le không chụm 1 chóp)
+            { pts: [[-0.162, 0.055, -0.022], [-0.245, -0.095, -0.058], [-0.315, -0.265, -0.074], [-0.345, -0.445, -0.088], [-0.330, -0.615, -0.098]], w: 0.058, th: 0.022, ax: -0.056, az: 0.020, fq: 6.2, ph: 0.1, mat: femaleHairHighlightMat },
+            { pts: [[-0.158, 0.042, -0.058], [-0.252, -0.118, -0.092], [-0.328, -0.295, -0.108], [-0.355, -0.485, -0.118], [-0.322, -0.675, -0.125]], w: 0.062, th: 0.024, ax: -0.058, az: 0.020, fq: 6.0, ph: 1.6, mat: femaleHairMat },
+            { pts: [[-0.150, 0.028, -0.092], [-0.248, -0.142, -0.124], [-0.318, -0.335, -0.136], [-0.338, -0.535, -0.142], [-0.295, -0.715, -0.146]], w: 0.060, th: 0.023, ax: -0.052, az: 0.018, fq: 5.8, ph: 2.9, mat: femaleHairHighlightMat },
+            { pts: [[-0.165, 0.015, -0.042], [-0.262, -0.155, -0.080], [-0.338, -0.345, -0.098], [-0.362, -0.525, -0.110], [-0.345, -0.655, -0.118]], w: 0.052, th: 0.020, ax: -0.054, az: 0.018, fq: 6.4, ph: 4.1, mat: femaleHairMat },
+            { pts: [[-0.112, 0.048, -0.128], [-0.165, -0.155, -0.158], [-0.188, -0.365, -0.164], [-0.182, -0.575, -0.164], [-0.165, -0.695, -0.160]], w: 0.066, th: 0.024, ax: -0.032, az: 0.012, fq: 5.0, ph: 0.9, mat: femaleHairInnerMat }
+          ];
+          leftLayeredWaves.forEach((l) => addWavyHairRibbon(l.pts, l.w, l.th, l.ax, l.az, l.fq, l.ph, l.mat));
+
+          // E. 5 lọn sóng mảnh phía bên PHẢI màn hình (local +X, sát bạn nam): liên kết cân đối từ sau tai xuống sau vai/lưng, ép gọn x <= 0.192 để tuyệt đối KHÔNG chạm vai/tay áo bạn nam
+          const rightLayeredWaves = [
+            { pts: [[0.142, 0.062, -0.008], [0.168, -0.065, -0.052], [0.178, -0.215, -0.085], [0.172, -0.375, -0.102]], w: 0.048, th: 0.019, ax: 0.018, az: 0.012, fq: 5.2, ph: 0.5, mat: femaleHairHighlightMat },
+            { pts: [[0.146, 0.048, -0.045], [0.176, -0.088, -0.092], [0.184, -0.255, -0.118], [0.176, -0.435, -0.132], [0.162, -0.565, -0.140]], w: 0.054, th: 0.021, ax: 0.020, az: 0.012, fq: 5.4, ph: 2.0, mat: femaleHairMat },
+            { pts: [[0.138, 0.038, -0.088], [0.172, -0.115, -0.132], [0.178, -0.295, -0.148], [0.168, -0.485, -0.155], [0.152, -0.625, -0.158]], w: 0.058, th: 0.022, ax: 0.018, az: 0.012, fq: 5.0, ph: 3.4, mat: femaleHairInnerMat },
+            { pts: [[0.105, 0.052, -0.122], [0.135, -0.135, -0.154], [0.142, -0.335, -0.162], [0.135, -0.535, -0.164], [0.122, -0.655, -0.162]], w: 0.064, th: 0.024, ax: 0.020, az: 0.012, fq: 5.2, ph: 1.3, mat: femaleHairMat },
+            { pts: [[0.035, 0.058, -0.136], [0.045, -0.145, -0.164], [0.048, -0.355, -0.168], [0.042, -0.555, -0.166], [0.035, -0.670, -0.162]], w: 0.072, th: 0.026, ax: 0.022, az: 0.012, fq: 4.8, ph: 2.7, mat: femaleHairInnerMat }
+          ];
+          rightLayeredWaves.forEach((r) => addWavyHairRibbon(r.pts, r.w, r.th, r.ax, r.az, r.fq, r.ph, r.mat));
         } else {
           // Kiểu tóc Nam mới: Textured Crop / Modern Caesar tóc thẳng nâu espresso đậm + High-Mid Skin Fade (KHÔNG xoăn, KHÔNG râu)
           // 1) Lớp skin fade ôm sát toàn bộ đỉnh, thái dương, quanh tai & sau gáy (lấp kín 100% lỗi hở thái dương)
