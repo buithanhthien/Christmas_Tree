@@ -4216,28 +4216,10 @@
       addHorizontalStack(shelfFloorY[3], -0.02, shelfFrontX + 0.10, 2, 0.072);
       addUprightRun(3, 0.42, shelfInnerMaxZ - 0.02, 9, -1);
 
-      // Nóc kệ bên phải: chồng 3 cuốn cổ điển nằm ngang + đế đồng + nến kem ngắn
+      // Nóc kệ bên phải: chồng 3 cuốn sách cổ điển nằm ngang (mặt trên sạch, không đặt nến)
       const topStackCenterZ = 0.96;
       const topStackFrontX = -0.20;
-      const topStackTopY = addHorizontalStack(topShelfY, topStackCenterZ, topStackFrontX, 3, 0.074, [0, 2, 6]);
-      const candleHolderMat = new THREE.MeshStandardMaterial({
-        color: '#9e7b42',
-        emissive: '#33220d',
-        emissiveIntensity: 0.18,
-        roughness: 0.38,
-        metalness: 0.65
-      });
-      const topCandleX = topStackFrontX + 0.17;
-      const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.10, 0.024, 18), candleHolderMat);
-      saucer.position.set(topCandleX, topStackTopY + 0.012, topStackCenterZ);
-      bookcase.add(saucer);
-      const topCandle = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.076, 0.25, 14), cabinMaterials.oat);
-      topCandle.position.set(topCandleX, topStackTopY + 0.024 + 0.125, topStackCenterZ);
-      bookcase.add(topCandle);
-      const topCandleFlame = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), goldEmissive);
-      topCandleFlame.position.set(topCandleX, topStackTopY + 0.024 + 0.25 + 0.036, topStackCenterZ);
-      topCandleFlame.scale.set(0.52, 1.38, 0.52);
-      bookcase.add(topCandleFlame);
+      addHorizontalStack(topShelfY, topStackCenterZ, topStackFrontX, 3, 0.074, [0, 2, 6]);
 
       // Gom tất cả sách vào 7 InstancedMesh theo màu gáy (7 draw calls cực nhẹ)
       const bookBoxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -11474,3 +11456,4 @@
   </script>
 </body>
 </html>
+a
