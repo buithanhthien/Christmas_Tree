@@ -6902,23 +6902,22 @@
         headGroup.rotation.x = -0.05;
         upperBody.add(headGroup);
 
-        // Đầu mượt (Nữ: thu thon ~12% chiều ngang, bầu má dịu thu về cằm bo tròn + faceDecalMesh giữ nguyên Base64 320:180; Nam: giữ nguyên 100%)
+        // Đầu mượt (Nữ: phom baby face tròn ngắn bầu má dùng femaleSkinMat thuần + faceDecalMesh tách riêng; Nam: giữ nguyên 100%)
         const eyelids = [];
-        let evalFemaleHeadSurf = null;
         if (!isMale) {
           const fHeadR = 0.190;
-          const fScaleX = 0.94; // Thu thon ~12% so với 1.07 cũ
+          const fScaleX = 1.07;
           const fScaleY = 0.94;
-          const fScaleZ = 0.92;
-          // Hàm bề mặt giải tích chung cho cả hộp sọ, faceDecalMesh và lớp tóc ôm sát sọ
-          evalFemaleHeadSurf = (azim, elev, pushOut = 0) => {
+          const fScaleZ = 0.96;
+          // Hàm bề mặt giải tích chung cho cả hộp sọ, faceDecalMesh và 2 mí mắt để bám khít tuyệt đối, không Z-fighting
+          const evalFemaleHeadSurf = (azim, elev, pushOut = 0) => {
             const cosE = Math.cos(elev);
             const sinE = Math.sin(elev);
             const ny = sinE; // -1 (cằm) .. +1 (đỉnh đầu)
             const cheekBulge = Math.exp(-Math.pow((ny + 0.25) / 0.34, 2));
-            const chinTaper = ny < -0.60 ? 1 - ((-0.60 - ny) / 0.40) * 0.16 : 1.0;
-            const sideExpand = (1.0 + 0.068 * cheekBulge) * chinTaper;
-            const frontExpand = Math.cos(azim) > 0 ? (1.0 + 0.028 * cheekBulge) : 1.0;
+            const chinTaper = ny < -0.62 ? 1 - ((-0.62 - ny) / 0.38) * 0.16 : 1.0;
+            const sideExpand = (1.0 + 0.095 * cheekBulge) * chinTaper;
+            const frontExpand = Math.cos(azim) > 0 ? (1.0 + 0.032 * cheekBulge) : 1.0;
 
             const rx = Math.sin(azim) * cosE * fHeadR * fScaleX * sideExpand;
             const ry = sinE * fHeadR * fScaleY;
@@ -6944,10 +6943,10 @@
           const headMesh = new THREE.Mesh(headGeo, femaleSkinMat);
           headGroup.add(headMesh);
 
-          // Tấm mặt cong PlaneGeometry(24x16) bám khít mặt trước headMesh mới (+Z), giữ đúng tỷ lệ 320:180 & đẩy nhô +0.012 theo pháp tuyến
-          const faceW = 0.242; // Thu nhỏ ~12% tương ứng mặt thon mới (0.276 -> 0.242)
-          const faceH = faceW * (180 / 320); // Giữ chính xác tuyệt đối tỷ lệ 320:180 (0.136125)
-          const faceCenterY = -0.022;
+          // Tấm mặt cong PlaneGeometry(24x16) bám khít mặt trước headMesh (+Z), giữ đúng tỷ lệ 320x180 & đẩy nhô +0.012 theo pháp tuyến
+          const faceW = 0.276; // ~81% bề ngang mặt hở giữa 2 lọn tóc (~0.34)
+          const faceH = faceW / (320 / 180);
+          const faceCenterY = -0.024; // Hạ tâm mắt xuống nửa dưới mặt đúng tỷ lệ baby face
           const faceDecalGeo = new THREE.PlaneGeometry(faceW, faceH, 24, 16);
           const fp = faceDecalGeo.attributes.position;
           for (let i = 0; i < fp.count; i++) {
@@ -6955,7 +6954,7 @@
             const vy = fp.getY(i) + faceCenterY;
             const elev = Math.asin(THREE.MathUtils.clamp(vy / (fHeadR * fScaleY), -0.92, 0.92));
             const cosE = Math.max(0.25, Math.cos(elev));
-            const azim = Math.asin(THREE.MathUtils.clamp(vx / (fHeadR * fScaleX * cosE * 1.05), -0.88, 0.88));
+            const azim = Math.asin(THREE.MathUtils.clamp(vx / (fHeadR * fScaleX * cosE * 1.08), -0.88, 0.88));
             const p = evalFemaleHeadSurf(azim, elev, 0.012);
             fp.setXYZ(i, p.x, p.y, p.z);
           }
@@ -6988,58 +6987,42 @@
           }
         }
 
-        // 4) Tóc chi tiết mượt (Nữ: giữ nguyên màu nâu sẫm hiện tại, ôm sát sọ rẽ ngôi chữ V ngược mở chéo, sóng chữ S dài đổ SAU vai lệch bồng bềnh bên TRÁI màn hình; Nam: giữ nguyên)
+        // 4) Tóc chi tiết mượt (Nữ: giữ nguyên màu nâu đỏ đồng & kiểu sóng dài, chỉ hạ nhẹ gốc tóc ôm khít phom đầu tròn ngắn mới; Nam: Textured Crop giữ nguyên)
         if (!isMale) {
-          // A. Lớp tóc nền (hair cap) mỏng gọn ôm sát hộp sọ mới với đường chân tóc mở chéo chữ V ngược mềm qua thái dương (KHÔNG dồ trán, KHÔNG hở da đầu)
-          const capSegU = 40;
-          const capSegV = 18;
-          const capPos = [];
-          const capUvs = [];
-          const capIdx = [];
-          for (let iv = 0; iv <= capSegV; iv++) {
-            const tv = iv / capSegV; // 0 = đỉnh đầu (elev = PI/2), 1 = đường chân tóc / gáy
-            for (let iu = 0; iu <= capSegU; iu++) {
-              const tu = iu / capSegU;
-              const azim = -Math.PI + tu * Math.PI * 2; // 0 = chính giữa trán (+Z), +-PI = chính giữa gáy (-Z)
-              const absAz = Math.abs(azim);
+          // Lớp nền ôm kín phía sau đầu & hai bên thái dương (hạ nhẹ ôm phom đầu tròn ngắn, để thoáng hoàn toàn mặt trước)
+          const fBackCap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.198, 26, 20, -Math.PI * 0.68, Math.PI * 1.36, 0.06, Math.PI * 0.78),
+            femaleHairInnerMat
+          );
+          fBackCap.rotation.y = -Math.PI / 2;
+          fBackCap.scale.set(1.09, 0.98, 1.02);
+          fBackCap.position.set(0, -0.002, -0.014);
+          headGroup.add(fBackCap);
 
-              // Đường chân tóc chữ V ngược mềm: giữa trán elev ≈ 0.58, mở chéo mượt qua thái dương xuống sau tai (elev ≈ -0.34), sau gáy xuống -0.62
-              let bottomElev;
-              if (absAz < 1.25) {
-                const tFront = absAz / 1.25;
-                bottomElev = 0.58 - 0.92 * Math.pow(tFront, 1.28);
-              } else {
-                const tBack = (absAz - 1.25) / (Math.PI - 1.25);
-                bottomElev = -0.34 - 0.30 * Math.sin(tBack * Math.PI * 0.5);
-              }
-              const elev = THREE.MathUtils.lerp(Math.PI * 0.495, bottomElev, tv);
+          // Lớp cầu nối đỉnh đầu kín mượt (hạ nhẹ giúp trán gọn cân đối khi không mái, không hở khe ngôi giữa)
+          const fCrownBridge = new THREE.Mesh(
+            new THREE.SphereGeometry(0.190, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.36),
+            femaleHairInnerMat
+          );
+          fCrownBridge.scale.set(1.04, 0.84, 1.02);
+          fCrownBridge.position.set(0, 0.028, -0.012);
+          fCrownBridge.rotation.x = -0.08;
+          headGroup.add(fCrownBridge);
 
-              // Độ dày mỏng gọn ôm sát hộp sọ (rãnh chia ngôi giữa nhẹ tại absAz < 0.14, không nhô gồ trước trán)
-              const partGroove = 1.0 - 0.55 * Math.exp(-Math.pow(absAz / 0.11, 2)) * Math.max(0, 1.0 - tv * 1.15);
-              const edgeTaper = tv > 0.85 ? THREE.MathUtils.lerp(1.0, 0.28, (tv - 0.85) / 0.15) : 1.0;
-              const backFullness = absAz > 1.35 ? 1.28 : 1.0;
-              const pushOut = 0.015 * partGroove * edgeTaper * backFullness + 0.004;
-
-              const p = evalFemaleHeadSurf(azim, elev, pushOut);
-              capPos.push(p.x, p.y, p.z);
-              capUvs.push(tu * 2.4, tv * 1.4);
-            }
+          // 2 mái vòm rẽ ngôi giữa mềm mại trên đỉnh đầu (hạ thấp nhẹ ôm sát trán, tuyệt đối không cắt mái)
+          for (const s of [-1, 1]) {
+            const partDome = new THREE.Mesh(
+              new THREE.SphereGeometry(0.146, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.54),
+              femaleHairMat
+            );
+            partDome.scale.set(0.92, 0.66, 1.12);
+            partDome.position.set(s * 0.066, 0.104, -0.006);
+            partDome.rotation.z = -s * 0.32;
+            partDome.rotation.x = -0.14;
+            headGroup.add(partDome);
           }
-          for (let iv = 0; iv < capSegV; iv++) {
-            for (let iu = 0; iu < capSegU; iu++) {
-              const a = iv * (capSegU + 1) + iu;
-              const b = a + capSegU + 1;
-              capIdx.push(a, b, a + 1, b, b + 1, a + 1);
-            }
-          }
-          const hairCapGeo = new THREE.BufferGeometry();
-          hairCapGeo.setAttribute('position', new THREE.Float32BufferAttribute(capPos, 3));
-          hairCapGeo.setAttribute('uv', new THREE.Float32BufferAttribute(capUvs, 2));
-          hairCapGeo.setIndex(capIdx);
-          hairCapGeo.computeVertexNormals();
-          headGroup.add(new THREE.Mesh(hairCapGeo, femaleHairMat));
 
-          // Helper dựng dải tóc gợn sóng chữ S bản dẹt thuôn nhọn dần về ngọn (tự động ép z >= -0.184 tránh xuyên tựa lưng sofa)
+          // Helper dựng dải tóc gợn sóng bản rộng dẹt thuôn nhọn dần về ngọn (KHÔNG phải ống tròn cứng)
           const addWavyHairRibbon = (ctrlPts, widthBase, thickBase, waveAmpX, waveAmpZ, waveFreq, phase, mat) => {
             const curve = new THREE.CatmullRomCurve3(ctrlPts.map((p) => new THREE.Vector3(...p)));
             const segs = 28;
@@ -7052,22 +7035,21 @@
               const t = i / segs;
               const p = curve.getPoint(t);
               const tang = curve.getTangent(t).normalize();
-              const waveEnv = Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.88);
+              // Uốn sóng sin tự nhiên theo cả trục X và Z (mạnh dần từ thái dương xuống ngọn)
+              const waveEnv = Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.85);
               const wx = Math.sin(t * Math.PI * waveFreq + phase) * waveAmpX * waveEnv;
               const wz = Math.cos(t * Math.PI * waveFreq + phase * 0.7) * waveAmpZ * waveEnv;
-              const cz = Math.max(-0.184, p.z + wz); // Clearance an toàn với tựa lưng sofa
-              const center = new THREE.Vector3(p.x + wx, p.y, cz);
+              const center = p.clone().add(new THREE.Vector3(wx, 0, wz));
 
               let side = new THREE.Vector3().crossVectors(tang, upRef);
               if (side.lengthSq() < 0.001) side.set(1, 0, 0);
               side.normalize();
               const norm = new THREE.Vector3().crossVectors(side, tang).normalize();
 
-              // Thuôn mịn cả gốc (t=0 chìm mượt vào hairCapGeo, không tạo bậc đỉnh đầu) lẫn ngọn (t=1 vuốt nhọn)
-              const rootBlend = Math.min(1, t * 5.0);
-              const taper = Math.sin(Math.pow(1 - t, 0.72) * Math.PI * 0.5) * (0.20 + 0.80 * rootBlend);
-              const w = widthBase * Math.max(0.12, taper);
-              const th = thickBase * Math.max(0.14, taper);
+              // Thuôn mềm ở gốc & vuốt nhọn tự nhiên về ngọn
+              const taper = Math.sin(Math.pow(1 - t, 0.75) * Math.PI * 0.5) * (0.72 + 0.28 * Math.min(1, t * 4));
+              const w = widthBase * Math.max(0.14, taper);
+              const th = thickBase * Math.max(0.18, taper);
 
               for (let j = 0; j <= ringPts; j++) {
                 const a = (j / ringPts) * Math.PI * 2;
@@ -7075,7 +7057,7 @@
                 const sa = Math.sin(a);
                 const vx = center.x + side.x * ca * w + norm.x * sa * th;
                 const vy = center.y + side.y * ca * w + norm.y * sa * th;
-                const vz = Math.max(-0.192, center.z + side.z * ca * w + norm.z * sa * th);
+                const vz = center.z + side.z * ca * w + norm.z * sa * th;
                 pos.push(vx, vy, vz);
                 uvs.push(j / ringPts, t * 2.2);
               }
@@ -7095,69 +7077,53 @@
             headGroup.add(new THREE.Mesh(geo, mat));
           };
 
-          // B. 2 dải chân tóc mở chéo chữ V ngược lướt sát thái dương rồi VÉN HẲN RA SAU TAI/SAU VAI (tuyệt đối không rủ trước ngực/tay áo)
+          // Nhiều tầng dải tóc gợn sóng ôm hai bên má (hạ nhẹ điểm bắt đầu ôm đầu tròn ngắn, tách ngoài để không che đuôi mắt to)
           for (const s of [-1, 1]) {
-            const isLeftScreen = s < 0; // local -X -> bên TRÁI màn hình (phía bàn trà, xa bạn nam)
+            const xLimit = s < 0 ? 0.92 : 1.0; // Bên phía chồng (-X) giữ gọn để không chạm vai chồng
+            // Tầng 1: dải sóng chính rẽ ngôi ôm nhẹ ngoài gò má, buông dài qua vai xuống trước ngực/tay áo trắng
             addWavyHairRibbon([
-              [s * 0.015, 0.142, 0.112],
-              [s * 0.118, 0.106, 0.100],
-              [s * 0.178, 0.015, 0.032],
-              [s * (isLeftScreen ? 0.215 : 0.172), -0.105, -0.045],
-              [s * (isLeftScreen ? 0.255 : 0.178), -0.285, -0.072],
-              [s * (isLeftScreen ? 0.268 : 0.168), -0.495, -0.088],
-              [s * (isLeftScreen ? 0.245 : 0.152), -0.665, -0.098]
-            ], isLeftScreen ? 0.062 : 0.052, 0.022, s * (isLeftScreen ? 0.026 : 0.014), 0.014, 3.4, isLeftScreen ? 0.4 : 1.9, femaleHairMat);
+              [s * 0.025, 0.172, 0.098],
+              [s * 0.165 * xLimit, 0.118, 0.126],
+              [s * 0.222 * xLimit, -0.010, 0.098],
+              [s * 0.225 * xLimit, -0.195, 0.084],
+              [s * 0.200 * xLimit, -0.40, 0.076],
+              [s * 0.214 * xLimit, -0.60, 0.056]
+            ], 0.068, 0.026, s * 0.024, 0.018, 3.2, s > 0 ? 0.3 : 1.7, femaleHairMat);
+
+            // Tầng 2: dải sóng mềm phủ bên ngoài thái dương rủ ngang vai trước
+            addWavyHairRibbon([
+              [s * 0.068, 0.162, 0.044],
+              [s * 0.208 * xLimit, 0.068, 0.048],
+              [s * 0.246 * xLimit, -0.105, 0.028],
+              [s * 0.236 * xLimit, -0.32, 0.034],
+              [s * 0.250 * xLimit, -0.56, 0.014]
+            ], 0.076, 0.030, s * 0.028, 0.020, 3.6, s > 0 ? 1.4 : 0.4, femaleHairMat);
+
+            // Tầng 3: dải sóng hông sau xòe bồng bềnh sau vai
+            addWavyHairRibbon([
+              [s * 0.098, 0.135, -0.055],
+              [s * 0.222 * xLimit, -0.03, -0.095],
+              [s * 0.232 * xLimit, -0.25, -0.118],
+              [s * 0.238 * xLimit, -0.49, -0.115],
+              [s * 0.222 * xLimit, -0.64, -0.105]
+            ], 0.082, 0.032, s * 0.026, 0.016, 3.0, s > 0 ? 2.1 : 0.9, femaleHairInnerMat);
           }
 
-          // C. Khối tóc gợn sóng chữ S DÀY BỒNG BỀNH lệch sang bên TRÁI màn hình (local -X, phía bàn trà, đổ hoàn toàn SAU vai & cánh tay)
-          const leftFullWaves = [
-            {
-              pts: [[-0.085, 0.132, 0.030], [-0.208, 0.038, -0.028], [-0.295, -0.135, -0.062], [-0.348, -0.345, -0.078], [-0.325, -0.545, -0.090], [-0.285, -0.705, -0.098]],
-              w: 0.086, th: 0.032, ax: -0.036, az: 0.018, fq: 3.6, ph: 0.2, mat: femaleHairMat
-            },
-            {
-              pts: [[-0.105, 0.118, -0.035], [-0.235, -0.005, -0.085], [-0.335, -0.195, -0.108], [-0.382, -0.405, -0.118], [-0.345, -0.605, -0.122], [-0.295, -0.735, -0.125]],
-              w: 0.094, th: 0.034, ax: -0.042, az: 0.020, fq: 3.4, ph: 1.4, mat: femaleHairMat
-            },
-            {
-              pts: [[-0.120, 0.098, -0.095], [-0.248, -0.065, -0.132], [-0.320, -0.275, -0.145], [-0.342, -0.495, -0.148], [-0.298, -0.685, -0.148]],
-              w: 0.092, th: 0.034, ax: -0.034, az: 0.015, fq: 3.1, ph: 2.5, mat: femaleHairInnerMat
-            },
-            {
-              pts: [[-0.140, 0.060, -0.120], [-0.270, -0.125, -0.142], [-0.365, -0.325, -0.140], [-0.360, -0.525, -0.145], [-0.312, -0.675, -0.148]],
-              w: 0.084, th: 0.030, ax: -0.038, az: 0.016, fq: 3.8, ph: 0.9, mat: femaleHairMat
-            }
-          ];
-          leftFullWaves.forEach((l) => addWavyHairRibbon(l.pts, l.w, l.th, l.ax, l.az, l.fq, l.ph, l.mat));
-
-          // D. Phía bên PHẢI màn hình (local +X, sát bạn nam): ít lớp, uốn sóng mềm ép gọn sau vai (x <= 0.215, tuyệt đối KHÔNG chạm vai/tay áo nam)
-          const rightCompactWaves = [
-            {
-              pts: [[0.082, 0.128, 0.018], [0.175, 0.022, -0.055], [0.198, -0.155, -0.098], [0.192, -0.365, -0.118], [0.176, -0.565, -0.128]],
-              w: 0.066, th: 0.026, ax: 0.016, az: 0.012, fq: 3.2, ph: 0.7, mat: femaleHairMat
-            },
-            {
-              pts: [[0.105, 0.112, -0.075], [0.182, -0.045, -0.128], [0.190, -0.255, -0.145], [0.178, -0.475, -0.152], [0.160, -0.645, -0.155]],
-              w: 0.074, th: 0.028, ax: 0.015, az: 0.012, fq: 3.0, ph: 2.1, mat: femaleHairInnerMat
-            }
-          ];
-          rightCompactWaves.forEach((r) => addWavyHairRibbon(r.pts, r.w, r.th, r.ax, r.az, r.fq, r.ph, r.mat));
-
-          // E. Lớp phủ kín mượt mặt sau lưng từ gáy xuống quá ngang lưng (z luôn >= -0.184, không xuyên tựa lưng sofa)
+          // Tầng sau lưng dày bồng bềnh (giữ z >= -0.205 để cách tựa lưng sofa an toàn)
           const backStrands = [
-            { x: -0.155, ph: 0.3, mat: femaleHairInnerMat },
-            { x: -0.065, ph: 1.6, mat: femaleHairMat },
-            { x:  0.035, ph: 2.7, mat: femaleHairMat },
-            { x:  0.120, ph: 1.1, mat: femaleHairInnerMat }
+            { x: -0.135, ph: 0.2, mat: femaleHairInnerMat },
+            { x: -0.052, ph: 1.5, mat: femaleHairMat },
+            { x:  0.052, ph: 2.6, mat: femaleHairMat },
+            { x:  0.135, ph: 0.9, mat: femaleHairInnerMat }
           ];
           backStrands.forEach(({ x, ph, mat }) => {
             addWavyHairRibbon([
-              [x * 0.76, 0.115, -0.132],
-              [x * 1.05, -0.065, -0.165],
-              [x * 1.04, -0.285, -0.168],
-              [x * 1.10, -0.495, -0.165],
-              [x * 1.02, -0.665, -0.158]
-            ], 0.086, 0.030, 0.020, 0.012, 3.1, ph, mat);
+              [x * 0.72, 0.125, -0.135],
+              [x * 1.06, -0.05, -0.175],
+              [x * 1.02, -0.26, -0.172],
+              [x * 1.12, -0.48, -0.162],
+              [x * 1.06, -0.64, -0.150]
+            ], 0.084, 0.032, 0.022, 0.014, 3.1, ph, mat);
           });
         } else {
           // Kiểu tóc Nam mới: Textured Crop / Modern Caesar tóc thẳng nâu espresso đậm + High-Mid Skin Fade (KHÔNG xoăn, KHÔNG râu)
@@ -11399,3 +11365,1810 @@
       const tex = new THREE.CanvasTexture(canvas);
       return tex;
     }
+
+    const bokehGeo = new THREE.BufferGeometry();
+    const bokehCount = CONFIG.bokehCount;
+    const bokehPos = new Float32Array(bokehCount * 3);
+    const bokehSize = new Float32Array(bokehCount);
+    const bokehColor = new Float32Array(bokehCount * 3);
+    const bokehAlpha = new Float32Array(bokehCount);
+    const bokehPhase = new Float32Array(bokehCount);
+    const bokehMotion = new Float32Array(bokehCount * 3);
+    const bokehMotionPhase = new Float32Array(bokehCount);
+
+    {
+      const rand = createSeededRandom(5150);
+      const palette = [
+        new THREE.Color('#ffbe58'), // Vàng ấm
+        new THREE.Color('#ffe8bf'), // Kem dịu
+        new THREE.Color('#4cc9bd'), // Xanh ngọc cực quang dịu
+        new THREE.Color('#ff9e44')  // Hổ phách ấm
+      ];
+
+      for (let i = 0; i < bokehCount; i++) {
+        const isForeground = i < Math.floor(bokehCount * 0.36);
+        let x, y, z, sz, alpha;
+
+        if (isForeground) {
+          // Bokeh tiền cảnh lớn mờ, dạt sang hai rìa khung hình để tạo chiều sâu mà không che cây thông
+          const side = i % 2 === 0 ? -1 : 1;
+          x = side * (2.25 + rand() * 3.2);
+          y = 0.35 + rand() * 5.5;
+          z = 3.0 + rand() * 4.2;
+          sz = 48 + rand() * 54;
+          alpha = 0.095 + rand() * 0.11;
+        } else {
+          // Bokeh trung/hậu cảnh trôi chậm quanh phòng và gần khung cửa sổ
+          x = -9.4 + rand() * 18.8;
+          y = 0.55 + rand() * 6.3;
+          z = -6.4 + rand() * 18.2;
+          if (Math.abs(x) < 1.65) x += (x >= 0 ? 1.55 : -1.55);
+          sz = 28 + rand() * 38;
+          alpha = 0.11 + rand() * 0.14;
+        }
+
+        bokehPos[i * 3 + 0] = x;
+        bokehPos[i * 3 + 1] = y;
+        bokehPos[i * 3 + 2] = z;
+        bokehSize[i] = sz;
+        bokehAlpha[i] = alpha;
+        bokehPhase[i] = rand() * TWO_PI;
+
+        // Hậu cảnh gần cửa sổ điểm xuyết vài hạt xanh ngọc dịu, còn lại vàng ấm/kem
+        const cIdx = (!isForeground && i % 4 === 2) ? 2 : (i % 3 === 0 ? 0 : (i % 3 === 1 ? 1 : 3));
+        const col = palette[cIdx];
+        bokehColor[i * 3 + 0] = col.r;
+        bokehColor[i * 3 + 1] = col.g;
+        bokehColor[i * 3 + 2] = col.b;
+
+        bokehMotion[i * 3] = 0.18 + rand() * 0.32;
+        bokehMotion[i * 3 + 1] = 0.16 + rand() * 0.28;
+        bokehMotion[i * 3 + 2] = 0.18 + rand() * 0.26;
+        bokehMotionPhase[i] = rand() * TWO_PI;
+      }
+    }
+
+    bokehGeo.setAttribute('position', new THREE.BufferAttribute(bokehPos, 3));
+    bokehGeo.setAttribute('aSize', new THREE.BufferAttribute(bokehSize, 1));
+    bokehGeo.setAttribute('aColor', new THREE.BufferAttribute(bokehColor, 3));
+    bokehGeo.setAttribute('aAlpha', new THREE.BufferAttribute(bokehAlpha, 1));
+    bokehGeo.setAttribute('aPhase', new THREE.BufferAttribute(bokehPhase, 1));
+    bokehGeo.setAttribute('aMotion', new THREE.BufferAttribute(bokehMotion, 3));
+    bokehGeo.setAttribute('aMotionPhase', new THREE.BufferAttribute(bokehMotionPhase, 1));
+
+    const bokehMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uMap: { value: createBokehSpriteTexture() },
+        uPixelRatio: { value: renderer.getPixelRatio() },
+        uTime: { value: 0.0 },
+        uWarmFactor: { value: 0.35 }
+      },
+      vertexShader: /* glsl */ `
+        attribute float aSize;
+        attribute vec3 aColor;
+        attribute float aAlpha;
+        attribute float aPhase;
+        attribute vec3 aMotion;
+        attribute float aMotionPhase;
+
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        uniform float uPixelRatio;
+        uniform float uTime;
+        uniform float uWarmFactor;
+
+        void main() {
+          vColor = aColor;
+          float pulse = 0.72 + 0.28 * sin(uTime * 0.75 + aPhase);
+          vAlpha = aAlpha * pulse * uWarmFactor;
+
+          vec3 animatedPosition = position;
+          animatedPosition.x = clamp(
+            position.x + sin(uTime * aMotion.z + aMotionPhase) * aMotion.x,
+            -9.4,
+            9.4
+          );
+          animatedPosition.y = position.y
+            + cos(uTime * (aMotion.z * 0.82) + aMotionPhase) * aMotion.y;
+          vec4 mv = modelViewMatrix * vec4(animatedPosition, 1.0);
+          float dist = max(-mv.z, 1.2);
+          gl_PointSize = clamp(aSize * uPixelRatio * (8.0 / dist), 6.0, 96.0);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap;
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          vec4 tex = texture2D(uMap, gl_PointCoord);
+          if (tex.a <= 0.01) discard;
+          gl_FragColor = vec4(vColor * tex.rgb * vAlpha, tex.a * vAlpha);
+        }
+      `
+    });
+
+    const bokehPoints = new THREE.Points(bokehGeo, bokehMat);
+    bokehPoints.frustumCulled = false;
+    scene.add(bokehPoints);
+
+    function updateBokeh(time, animationTime) {
+      if (bokehCount <= 0) return;
+      bokehMat.uniforms.uTime.value = time;
+      // Bokeh sáng đầy dần theo độ thắp sáng của cây thông
+      bokehMat.uniforms.uWarmFactor.value =
+        0.35 + 0.65 * smoothstepJS(0.4, 5.5, animationTime);
+    }
+
+    // =========================================================================
+    // 5. Chữ “Merry Christmas” hiện dần, giữ 2.5–3.5s rồi mờ dần (đồng bộ Replay)
+    // =========================================================================
+    let lastGreetingOpacity = -1;
+
+    function updateGreetingOverlay(time) {
+      if (!greetingOverlayEl) return;
+      const cfg = CONFIG.greeting;
+      if (!cfg.enabled) {
+        if (lastGreetingOpacity !== 0) {
+          greetingOverlayEl.style.opacity = '0';
+          lastGreetingOpacity = 0;
+        }
+        return;
+      }
+
+      const tStart = cfg.appearTime;
+      const tShown = tStart + cfg.fadeInDuration;
+      const tHoldEnd = tShown + cfg.holdDuration;
+      const tEnd = tHoldEnd + cfg.fadeOutDuration;
+
+      let opacity = 0;
+      let offsetY = 18;
+
+      if (time >= tStart && time < tShown) {
+        const p = easeOutCubic((time - tStart) / Math.max(cfg.fadeInDuration, 0.01));
+        opacity = p;
+        offsetY = (1 - p) * 16;
+      } else if (time >= tShown && time < tHoldEnd) {
+        opacity = 1;
+        // Trôi nổi cực nhẹ tạo sự mềm mại trong lúc hiển thị
+        const holdFrac = (time - tShown) / Math.max(cfg.holdDuration, 0.01);
+        offsetY = -holdFrac * 3.0;
+      } else if (time >= tHoldEnd && time < tEnd) {
+        const p = smoothstepJS(0, 1, (time - tHoldEnd) / Math.max(cfg.fadeOutDuration, 0.01));
+        opacity = 1 - p;
+        offsetY = -3.0 - p * 10.0;
+      }
+
+      if (Math.abs(opacity - lastGreetingOpacity) > 0.001 || (opacity > 0 && opacity < 1)) {
+        lastGreetingOpacity = opacity;
+        greetingOverlayEl.style.opacity = opacity.toFixed(3);
+        greetingOverlayEl.style.transform = `translate3d(-50%, ${offsetY.toFixed(2)}px, 0)`;
+      } else if (opacity > 0.999) {
+        greetingOverlayEl.style.transform = `translate3d(-50%, ${offsetY.toFixed(2)}px, 0)`;
+      }
+    }
+
+    function playSwitchClickSound(isOn) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      try {
+        const ctx = musicAudioContext || letterAudioContext || new AudioContextClass();
+        if (!musicAudioContext && !letterAudioContext) letterAudioContext = ctx;
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        // Filtered short noise burst (~28ms) cho tiếng "tách" cơ học công tắc điện
+        const dur = 0.032;
+        const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) {
+          const env = Math.exp(-(i / ch.length) * 9.5);
+          ch[i] = (Math.random() * 2 - 1) * env;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(isOn ? 2350 : 1850, now);
+        bp.Q.setValueAtTime(2.6, now);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(bp);
+        bp.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+
+        // Xung trầm ngắn (~20ms) tạo lực nảy nút bập bênh
+        const osc = ctx.createOscillator();
+        const oGain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isOn ? 210 : 165, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.022);
+        oGain.gain.setValueAtTime(0.18, now);
+        oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.024);
+        osc.connect(oGain);
+        oGain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.026);
+      } catch {}
+    }
+
+    function toggleWallSwitch(switchId) {
+      if (switchId === 'ceiling') {
+        ceilingLightOn = !ceilingLightOn;
+        playSwitchClickSound(ceilingLightOn);
+      } else if (switchId === 'floor') {
+        floorLampOn = !floorLampOn;
+        playSwitchClickSound(floorLampOn);
+      }
+    }
+
+    function setSwitchRay(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      switchPointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      switchPointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      switchRaycaster.setFromCamera(switchPointer, camera);
+    }
+
+    function updateCabinAccents(time) {
+      const dt = lastCabinAccentTime ? Math.min(0.05, Math.max(0.001, time - lastCabinAccentTime)) : 0.016;
+      lastCabinAccentTime = time;
+      const lightLerp = Math.min(1, dt * 8.5);
+      ceilingLightBlend += ((ceilingLightOn ? 1 : 0) - ceilingLightBlend) * lightLerp;
+      floorLampBlend += ((floorLampOn ? 1 : 0) - floorLampBlend) * lightLerp;
+
+      // Chuyển mượt sáng cả phòng kiểu đèn sinh hoạt thật khi bật công tắc Nút 1
+      ceilingPointLight.intensity = ceilingLightBlend * 2.75;
+      hemiLight.intensity = BASE_HEMI_INTENSITY + ceilingLightBlend * 0.62;
+      keyDirLight.intensity = BASE_KEY_INTENSITY + ceilingLightBlend * 0.34;
+      warmFrontFill.intensity = BASE_WARM_FILL_INTENSITY + ceilingLightBlend * 0.52;
+      if (chandelierBulbMat) {
+        chandelierBulbMat.emissiveIntensity = ceilingLightBlend * 0.82;
+      }
+      if (coupleDynamicMats) {
+        // Tự động hạ emissive bù ấm khi đèn chùm trần BẬT để không bị cháy sáng Bloom, tăng vừa phải khi TẮT để khử sạch ám xanh cực quang
+        coupleDynamicMats.femaleSkinMat.emissiveIntensity = THREE.MathUtils.lerp(0.36, 0.22, ceilingLightBlend);
+        coupleDynamicMats.warmWhiteMat.emissiveIntensity = THREE.MathUtils.lerp(0.38, 0.20, ceilingLightBlend);
+        const sageEm = THREE.MathUtils.lerp(0.26, 0.12, ceilingLightBlend);
+        coupleDynamicMats.sageMat.emissiveIntensity = sageEm;
+        coupleDynamicMats.bootKnitMat.emissiveIntensity = sageEm;
+        coupleDynamicMats.bowWineMat.emissiveIntensity = THREE.MathUtils.lerp(0.34, 0.22, ceilingLightBlend);
+        coupleDynamicMats.femaleHairMat.emissiveIntensity = THREE.MathUtils.lerp(0.24, 0.12, ceilingLightBlend);
+        coupleDynamicMats.femaleHairInnerMat.emissiveIntensity = THREE.MathUtils.lerp(0.20, 0.10, ceilingLightBlend);
+      }
+      if (wallSwitchRefs) {
+        wallSwitchRefs.ceilingPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, ceilingLightBlend);
+        wallSwitchRefs.floorPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, floorLampBlend);
+      }
+      if (sofaLampRefs) {
+        sofaLampRefs.shadeMat.color.copy(sofaLampRefs.offShadeColor).lerp(sofaLampRefs.baseShadeColor, floorLampBlend);
+        sofaLampRefs.shadeMat.emissiveIntensity = sofaLampRefs.baseShadeEmissive * floorLampBlend;
+        sofaLampRefs.bulbMat.emissiveIntensity = sofaLampRefs.baseBulbEmissive * floorLampBlend;
+        sofaLampRefs.glowSpriteMat.opacity = sofaLampRefs.baseGlowOp * floorLampBlend;
+        sofaLampRefs.bulbGlow.visible = floorLampBlend > 0.01;
+        sofaLampRefs.floorGlow.material.opacity = sofaLampRefs.baseFloorOp * floorLampBlend;
+        sofaLampRefs.floorGlow.visible = floorLampBlend > 0.01;
+        sofaLampRefs.wallGlow.material.opacity = sofaLampRefs.baseWallOp * floorLampBlend;
+        sofaLampRefs.wallGlow.visible = floorLampBlend > 0.01;
+      }
+
+      if (fireplaceLight) {
+        fireplaceLight.intensity = 0.92 + 0.10 * Math.sin(time * 4.1) + 0.06 * Math.sin(time * 8.7);
+      }
+      if (fireplaceEmberMat) {
+        fireplaceEmberMat.emissiveIntensity = 0.72 + 0.12 * Math.sin(time * 2.4) + 0.06 * Math.sin(time * 5.7);
+      }
+      if (fireplaceFlames.length) {
+        for (let i = 0; i < fireplaceFlames.length; i++) {
+          const f = fireplaceFlames[i];
+          const wS = 1 + 0.06 * Math.sin(time * 5.0 + f.phase);
+          const hS = 1 + 0.09 * Math.sin(time * 3.8 + f.phase * 1.3) + 0.04 * Math.sin(time * 9.2 + f.phase);
+          f.mesh.scale.set(wS, hS, 1);
+          f.mesh.position.y = f.baseY + (hS - 1) * 0.18;
+          f.mesh.material.opacity = f.baseOp * (0.88 + 0.14 * Math.sin(time * 6.2 + f.phase));
+        }
+      }
+      if (fireplaceSparks) {
+        const pos = fireplaceSparks.points.geometry.attributes.position;
+        const seeds = fireplaceSparks.seeds;
+        for (let i = 0; i < seeds.length; i++) {
+          const s = seeds[i];
+          const t = (time * s.speed + s.phase) % 1;
+          pos.setXYZ(
+            i,
+            s.x + Math.sin(time * 3.2 + i) * s.sway,
+            fireplaceSparks.baseY + t * fireplaceSparks.maxRise,
+            s.z + Math.cos(time * 2.7 + i * 1.7) * s.sway
+          );
+        }
+        pos.needsUpdate = true;
+      }
+      if (sofaCoupleAnim.length) {
+        for (let i = 0; i < sofaCoupleAnim.length; i++) {
+          const c = sofaCoupleAnim[i];
+          const breath = Math.sin(time * 1.45 + c.breathPhase);
+          c.upperBody.position.y = c.baseBodyY + breath * 0.008;
+          c.headGroup.rotation.z = c.baseHeadZ + Math.sin(time * 0.62 + c.breathPhase) * 0.028;
+          c.headGroup.rotation.x = c.baseHeadX + Math.sin(time * 0.48 + c.breathPhase * 1.3) * 0.016;
+          // Cơ chế chớp mắt an toàn: dùng blinkElapsed cục bộ + clamp dt <= 0.05s, luôn khóa visible=false & scale.y=0 ngoài 0.14s chớp
+          if (c.eyelids && c.eyelids.length) {
+            c.blinkElapsed = (c.blinkElapsed + Math.min(0.05, dt)) % c.blinkPeriod;
+            const blinking = c.blinkElapsed < 0.14;
+            if (blinking) {
+              const lidScale = Math.max(0.05, Math.sin((c.blinkElapsed / 0.14) * Math.PI));
+              c.eyelids[0].visible = true;
+              c.eyelids[1].visible = true;
+              c.eyelids[0].scale.y = lidScale;
+              c.eyelids[1].scale.y = lidScale;
+            } else {
+              c.eyelids[0].visible = false;
+              c.eyelids[1].visible = false;
+              c.eyelids[0].scale.y = 0;
+              c.eyelids[1].scale.y = 0;
+            }
+          }
+          if (c.mugSteam) {
+            c.mugSteam.position.y = 0.070 + Math.sin(time * 1.9) * 0.012;
+            c.mugSteam.rotation.y = Math.sin(time * 0.9) * 0.22;
+          }
+        }
+      }
+      if (scrollGlow) {
+        const breath = 0.5 + 0.5 * Math.sin(time * 3.0);
+        scrollGlow.material.opacity = 0.12 + breath * 0.08;
+        const glowScale = 0.94 + breath * 0.12;
+        scrollGlow.scale.set(glowScale, glowScale, 1);
+      }
+      if (scrollMaterial) {
+        scrollMaterial.emissiveIntensity = 0.012 + 0.012 * (0.5 + 0.5 * Math.sin(time * 3.0));
+      }
+      if (scrollSparkles) {
+        const positions = scrollSparkles.geometry.attributes.position.array;
+        for (let i = 0; i < scrollSparkleBase.length; i++) {
+          const base = scrollSparkleBase[i];
+          positions[i * 3] = base.x + Math.sin(time * 1.3 + base.phase) * 0.07;
+          positions[i * 3 + 1] = base.y + Math.sin(time * 2.2 + base.phase) * 0.10;
+          positions[i * 3 + 2] = base.z + Math.cos(time * 1.1 + base.phase) * 0.06;
+        }
+        scrollSparkles.geometry.attributes.position.needsUpdate = true;
+        scrollSparkles.material.opacity = 0.56 + 0.36 * (0.5 + 0.5 * Math.sin(time * 3.7));
+      }
+      const safeLockBusy = safeLockFocused || !!safeCameraTransition || !!safeState.handleTransition ||
+        !!safeState.unlockTransition || !!safeState.doorTransition || safeState.doorOpen;
+      if (safeHandleGlow) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 2.2);
+        safeHandleGlow.visible = !safeState.doorOpen && !safeState.doorTransition;
+        safeHandleGlow.material.opacity = 0.07 + pulse * 0.06;
+        safeHandleGlow.scale.setScalar(0.23 + pulse * 0.035);
+      }
+      if (safeHandleSparkles) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 3.1 + 0.8);
+        safeHandleSparkles.visible = !safeLockBusy;
+        safeHandleSparkles.material.opacity = 0.18 + pulse * 0.22;
+      }
+      for (let i = 0; i < steamMeshes.length; i++) {
+        const steam = steamMeshes[i];
+        const baseY = steam.userData.baseY ?? 1.12;
+        steam.position.y = baseY + ((time * 0.07 + i * 0.12) % 0.16);
+        steam.rotation.z = Math.sin(time * 1.4 + i) * 0.05;
+      }
+    }
+
+    // =========================================================================
+    // 6. Hậu kỳ EffectComposer + UnrealBloomPass (GIỮ NGUYÊN)
+    // =========================================================================
+    function createComposer() {
+      const pixelRatio = renderer.getPixelRatio();
+      const width = Math.max(1, Math.floor(window.innerWidth * pixelRatio));
+      const height = Math.max(1, Math.floor(window.innerHeight * pixelRatio));
+      const bloomWidth = Math.max(1, Math.floor(width * 0.7));
+      const bloomHeight = Math.max(1, Math.floor(height * 0.7));
+
+      const rt = new THREE.WebGLRenderTarget(width, height, {
+        type: THREE.HalfFloatType,
+        samples: 0
+      });
+
+      const comp = new EffectComposer(renderer, rt);
+      comp.setPixelRatio(pixelRatio);
+      comp.setSize(window.innerWidth, window.innerHeight);
+
+      comp.addPass(new RenderPass(scene, camera));
+
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(bloomWidth, bloomHeight),
+        CONFIG.bloom.strength,
+        CONFIG.bloom.radius,
+        CONFIG.bloom.threshold
+      );
+      comp.addPass(bloomPass);
+
+      comp.addPass(new OutputPass());
+
+      return { composer: comp, bloomPass };
+    }
+
+    const { composer, bloomPass } = createComposer();
+
+    // =========================================================================
+    // 7. Logic Vòng lặp Hoạt ảnh & Điều khiển Replay (Click nút hoặc phím R)
+    // =========================================================================
+    let animStartTime = performance.now() * 0.001;
+    const sceneStartTime = animStartTime;
+    const growthAnimationEnd = CONFIG.duration + CONFIG.starGrowDuration + 0.6;
+    let prevNow = animStartTime;
+
+    function resetAlbumForReplay() {
+      albumCameraTransition = null;
+      albumTurn = null;
+      albumClosing = false;
+      albumIsOpen = false;
+      albumStowStarted = false;
+      albumState = 0;
+      if (albumRoot) {
+        albumRoot.position.copy(albumRestPos);
+        albumRoot.rotation.set(0, albumRestRotY, 0);
+      }
+      if (albumCoverPivot) albumCoverPivot.rotation.z = 0;
+      if (albumBackCoverPivot) albumBackCoverPivot.rotation.z = 0;
+      if (albumBackdropMaterial) albumBackdropMaterial.opacity = 0;
+      if (albumBackdropPlane) albumBackdropPlane.visible = false;
+      if (albumShadow) albumShadow.visible = true;
+      if (albumSavedCameraPosition && albumSavedTarget && albumSavedCameraUp) {
+        camera.position.copy(albumSavedCameraPosition);
+        controls.target.copy(albumSavedTarget);
+        camera.up.copy(albumSavedCameraUp);
+        camera.lookAt(albumSavedTarget);
+      } else if (safeSavedCamera) {
+        camera.position.copy(safeSavedCamera.position);
+        controls.target.copy(safeSavedCamera.target);
+        camera.up.set(0, 1, 0);
+        camera.lookAt(safeSavedCamera.target);
+      }
+      if (safeSavedCamera) {
+        controls.minDistance = safeSavedCamera.minDistance;
+        safeSavedCamera = null;
+      }
+      albumSavedCameraPosition = null;
+      albumSavedTarget = null;
+      albumSavedCameraUp = null;
+      albumViewCameraPose = null;
+      safeCameraTransition = null;
+      safeLockFocused = false;
+      safeRingDrag = null;
+      activeDragRing = -1;
+      safeState.unlockTransition = null;
+      safeState.handleTransition = null;
+      safeState.doorTransition = null;
+      safeState.doorOpen = false;
+      safeState.doorAngle = 0;
+      safeState.unlocked = false;
+      safeState.ringProgress = 0;
+      if (safeDoorPivot) safeDoorPivot.rotation.y = 0;
+      if (safeHandlePivot) safeHandlePivot.rotation.z = 0;
+      if (safeHandleGlow) safeHandleGlow.visible = true;
+      if (safeHandleSparkles) safeHandleSparkles.visible = true;
+      if (upperShelfHitbox) upperShelfHitbox.visible = false;
+      if (lowerShelfHitbox) lowerShelfHitbox.visible = false;
+      if (albumClosedHitbox) albumClosedHitbox.visible = false;
+      resetSafeCombination();
+      controls.enabled = true;
+      setAlbumSheetLayout();
+      updateAlbumControls();
+    }
+
+    function resetAnimation() {
+      if (albumIsOpen || albumClosing || albumCameraTransition ||
+          safeState.doorOpen || safeState.unlocked || safeState.doorTransition ||
+          safeLockFocused || safeCameraTransition) {
+        resetAlbumForReplay();
+      }
+      lockVaultMemory();
+      animStartTime = performance.now() * 0.001;
+
+      for (let i = 0; i < sparkLifeArr.length; i++) {
+        sparkLifeArr[i] = 0;
+      }
+      sparkGeo.attributes.aLife.needsUpdate = true;
+
+      for (let i = 0; i < instancedBranches.length; i++) {
+        instancedBranches[i].lastS = -1;
+      }
+      for (let i = 0; i < instancedLights.length; i++) {
+        instancedLights[i].lastS = -1;
+      }
+      for (let i = 0; i < instancedOrnaments.length; i++) {
+        instancedOrnaments[i].lastS = -1;
+      }
+
+      lastGreetingOpacity = -1;
+      updateGreetingOverlay(0);
+    }
+
+    const letterOverlay = document.getElementById('letter-overlay');
+    const letterSheet = letterOverlay.querySelector('.letter-sheet');
+    const letterCloseButton = document.getElementById('letter-close');
+    renderer.domElement.tabIndex = 0;
+
+    async function playLetterSound(isOpening) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) {
+        console.warn('Trình duyệt không hỗ trợ Web Audio cho hiệu ứng cuộn thư.');
+        return;
+      }
+
+      try {
+        if (!letterAudioContext) {
+          letterAudioContext = new AudioContextClass();
+        }
+        if (letterAudioContext.state !== 'running') {
+          await letterAudioContext.resume();
+        }
+        if (letterAudioContext.state !== 'running') {
+          throw new Error('AudioContext chưa chuyển sang trạng thái phát.');
+        }
+
+        const now = letterAudioContext.currentTime;
+        const rustleDuration = isOpening ? 0.28 : 0.18;
+        const noiseBuffer = letterAudioContext.createBuffer(
+          1,
+          Math.ceil(letterAudioContext.sampleRate * rustleDuration),
+          letterAudioContext.sampleRate
+        );
+        const noiseData = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < noiseData.length; i++) {
+          noiseData[i] = (Math.random() * 2 - 1) * (1 - i / noiseData.length);
+        }
+
+        const noiseSource = letterAudioContext.createBufferSource();
+        const bandpass = letterAudioContext.createBiquadFilter();
+        const rustleGain = letterAudioContext.createGain();
+        noiseSource.buffer = noiseBuffer;
+        bandpass.type = 'bandpass';
+        bandpass.frequency.setValueAtTime(isOpening ? 1050 : 780, now);
+        bandpass.Q.setValueAtTime(0.75, now);
+        rustleGain.gain.setValueAtTime(0.0001, now);
+        rustleGain.gain.linearRampToValueAtTime(isOpening ? 0.055 : 0.038, now + 0.035);
+        rustleGain.gain.exponentialRampToValueAtTime(0.0001, now + rustleDuration);
+        noiseSource.connect(bandpass);
+        bandpass.connect(rustleGain);
+        rustleGain.connect(letterAudioContext.destination);
+        noiseSource.start(now);
+        noiseSource.stop(now + rustleDuration + 0.01);
+
+        const frequencies = isOpening ? [523.25, 659.25, 783.99] : [392.0];
+        frequencies.forEach((frequency, index) => {
+          const oscillator = letterAudioContext.createOscillator();
+          const toneGain = letterAudioContext.createGain();
+          const start = now + (isOpening ? index * 0.035 : 0);
+          const duration = isOpening ? 0.48 : 0.30;
+          oscillator.type = isOpening ? 'sine' : 'triangle';
+          oscillator.frequency.setValueAtTime(frequency, start);
+          if (!isOpening) {
+            oscillator.frequency.exponentialRampToValueAtTime(329.63, start + duration);
+          }
+          toneGain.gain.setValueAtTime(0.0001, start);
+          toneGain.gain.linearRampToValueAtTime(isOpening ? 0.022 : 0.024, start + 0.045);
+          toneGain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+          oscillator.connect(toneGain);
+          toneGain.connect(letterAudioContext.destination);
+          oscillator.start(start);
+          oscillator.stop(start + duration + 0.02);
+        });
+      } catch (error) {
+        console.warn('Không thể phát âm thanh cuộn thư:', error);
+      }
+    }
+
+    function setLetterOpen(open) {
+      if (letterIsOpen === open) return;
+      if (open && !renderVaultLetter()) return;
+      letterIsOpen = open;
+      controls.enabled = !open;
+      letterOverlay.classList.toggle('is-open', open);
+      letterOverlay.setAttribute('aria-hidden', String(!open));
+      if (open) {
+        letterSheet.focus({ preventScroll: true });
+        void playLetterSound(true);
+      } else {
+        void playLetterSound(false);
+        renderer.domElement.focus({ preventScroll: true });
+      }
+    }
+
+    function getSafeRingOffset(value) {
+      const centeredOffset = (value + 0.5) / 100 - SAFE_RING_REPEAT / 2;
+      return (centeredOffset % 1 + 1) % 1;
+    }
+
+    function setSafeRingValue(index, value) {
+      safeState.ringValues[index] = (value + 100) % 100;
+      safeRingTextures[index].offset.x = getSafeRingOffset(safeState.ringValues[index]);
+      cancelVaultAttempt();
+      updateSafeRingProgress();
+    }
+
+    function updateSafeRingProgress() {
+      // Không còn so khớp từng vòng với một dãy số trong mã nguồn: mã đúng chỉ được xác nhận bằng giải mã AES-GCM.
+      safeState.ringProgress = 0;
+    }
+
+    function resetSafeCombination() {
+      safeState.ringProgress = 0;
+      CONFIG.livingRoom.safe.initialValues.forEach((value, index) => setSafeRingValue(index, value));
+    }
+
+    function startSafeCameraTransition(position, target, duration, onComplete) {
+      safeCameraTransition = {
+        start: performance.now(),
+        duration,
+        fromPosition: camera.position.clone(),
+        fromTarget: controls.target.clone(),
+        toPosition: position.clone(),
+        toTarget: target.clone(),
+        onComplete
+      };
+    }
+
+    function focusSafeLock() {
+      if (safeLockFocused || safeState.doorOpen || letterIsOpen || albumIsOpen ||
+          safeState.doorTransition || !safeLockGroup || safeCameraTransition) return;
+      safeDoorPivot.updateMatrixWorld(true);
+      safeLockGroup.updateMatrixWorld(true);
+      const target = safeLockGroup.getWorldPosition(new THREE.Vector3());
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(safeDoorRoot.matrixWorld).normalize();
+      const position = target.clone().addScaledVector(normal, 1.42);
+      position.y += 0.025;
+      safeSavedCamera = {
+        position: camera.position.clone(),
+        target: controls.target.clone(),
+        minDistance: controls.minDistance
+      };
+      controls.minDistance = 0.65;
+      safeLockFocused = true;
+      loadVaultMeta().then((meta) => {
+        if (meta.config.extraPassphrase && safeLockFocused && !safeState.unlocked) showVaultExtraBox();
+      }).catch(() => {});
+      safeRingDrag = null;
+      controls.enabled = false;
+      startSafeCameraTransition(position, target, 720);
+    }
+
+    function leaveSafeLock() {
+      if (!safeLockFocused || !safeSavedCamera) return;
+      safeRingDrag = null;
+      activeDragRing = -1;
+      safeLockFocused = false;
+      safeState.unlockTransition = null;
+      safeState.unlocked = false;
+      safeState.handleTransition = null;
+      cancelVaultAttempt();
+      hideVaultExtraBox();
+      resetSafeCombination();
+      controls.enabled = false;
+      const saved = safeSavedCamera;
+      startSafeCameraTransition(saved.position, saved.target, 680, () => {
+        controls.minDistance = saved.minDistance;
+        controls.enabled = !letterIsOpen && !albumIsOpen;
+        safeSavedCamera = null;
+        renderer.domElement.focus({ preventScroll: true });
+      });
+    }
+
+    async function playSafeRollerSound() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      try {
+        const context = musicAudioContext || letterAudioContext || new AudioContextClass();
+        if (!musicAudioContext && !letterAudioContext) letterAudioContext = context;
+        if (context.state !== 'running') await context.resume();
+        if (context.state !== 'running') return;
+        const now = context.currentTime;
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = 'triangle';
+        oscillator.frequency.setValueAtTime(740, now);
+        oscillator.frequency.exponentialRampToValueAtTime(520, now + 0.055);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.018, now + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(now);
+        oscillator.stop(now + 0.08);
+      } catch (error) {
+        console.warn('Không thể phát âm thanh khóa cơ:', error);
+      }
+    }
+
+    async function playSafeLatchSound() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      try {
+        const context = musicAudioContext || letterAudioContext || new AudioContextClass();
+        if (!musicAudioContext && !letterAudioContext) letterAudioContext = context;
+        if (context.state !== 'running') await context.resume();
+        if (context.state !== 'running') return;
+        const now = context.currentTime;
+        const oscillator = context.createOscillator();
+        const toneGain = context.createGain();
+        oscillator.type = 'triangle';
+        oscillator.frequency.setValueAtTime(190, now);
+        oscillator.frequency.exponentialRampToValueAtTime(112, now + 0.18);
+        toneGain.gain.setValueAtTime(0.0001, now);
+        toneGain.gain.linearRampToValueAtTime(0.042, now + 0.012);
+        toneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+        oscillator.connect(toneGain);
+        toneGain.connect(context.destination);
+        oscillator.start(now);
+        oscillator.stop(now + 0.25);
+      } catch (error) {
+        console.warn('Không thể phát âm thanh chốt két:', error);
+      }
+    }
+
+    function applySafeRingDrag(event) {
+      if (!safeRingDrag || safeRingDrag.index !== activeDragRing ||
+          safeCameraTransition || safeState.unlockTransition) return;
+      const drag = safeRingDrag;
+      const deltaX = event.clientX - drag.lastX;
+      drag.lastX = event.clientX;
+      drag.totalPixels -= deltaX;
+      const desiredSteps = Math.sign(drag.totalPixels) *
+        Math.floor(Math.abs(drag.totalPixels) / 9 + 0.5);
+      let pendingSteps = desiredSteps - drag.appliedSteps;
+      const dragDirection = Math.sign(deltaX);
+      if (!pendingSteps || !dragDirection) return;
+      const config = CONFIG.livingRoom.safe;
+      if (config.sequentialStages && drag.index !== safeState.ringProgress) return;
+      if (config.strictDirection && dragDirection !== config.directions[drag.index]) {
+        resetSafeCombination();
+        drag.cancelled = true;
+        void playSafeRollerSound();
+        return;
+      }
+      while (pendingSteps !== 0) {
+        const step = Math.sign(pendingSteps);
+        setSafeRingValue(drag.index, safeState.ringValues[drag.index] + step);
+        drag.appliedSteps += step;
+        pendingSteps -= step;
+        void playSafeRollerSound();
+      }
+    }
+
+    function moveSafeRingBy(index, step, pointerDirection) {
+      const config = CONFIG.livingRoom.safe;
+      if (config.sequentialStages && index !== safeState.ringProgress) return false;
+      if (config.strictDirection && pointerDirection !== config.directions[index]) {
+        resetSafeCombination();
+        void playSafeRollerSound();
+        return false;
+      }
+      setSafeRingValue(index, safeState.ringValues[index] + step);
+      void playSafeRollerSound();
+      return true;
+    }
+
+    function finishSafeDialing() {
+      if (!safeLockFocused || safeState.unlocked || safeState.unlockTransition) return;
+      scheduleVaultAttempt();
+    }
+
+    const albumRaycaster = new THREE.Raycaster();
+    const albumPointer = new THREE.Vector2();
+    const doorRaycaster = new THREE.Raycaster();
+    const doorPointer = new THREE.Vector2();
+    const safeRaycaster = new THREE.Raycaster();
+    const safePointer = new THREE.Vector2();
+
+    function setAlbumRay(pointerEvent) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      albumPointer.x = ((pointerEvent.clientX - rect.left) / rect.width) * 2 - 1;
+      albumPointer.y = -((pointerEvent.clientY - rect.top) / rect.height) * 2 + 1;
+      albumRaycaster.setFromCamera(albumPointer, camera);
+    }
+
+    function setDoorRay(pointerEvent) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      doorPointer.x = ((pointerEvent.clientX - rect.left) / rect.width) * 2 - 1;
+      doorPointer.y = -((pointerEvent.clientY - rect.top) / rect.height) * 2 + 1;
+      doorRaycaster.setFromCamera(doorPointer, camera);
+    }
+
+    function setSafeRay(pointerEvent) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      safePointer.x = ((pointerEvent.clientX - rect.left) / rect.width) * 2 - 1;
+      safePointer.y = -((pointerEvent.clientY - rect.top) / rect.height) * 2 + 1;
+      safeRaycaster.setFromCamera(safePointer, camera);
+    }
+
+    renderer.domElement.addEventListener('wheel', (event) => {
+      if (!safeLockFocused || safeCameraTransition || safeState.unlockTransition || safeRingDrag) return;
+      setSafeRay(event);
+      const ringHit = safeRaycaster.intersectObjects(safeRingHitboxes, false)[0];
+      if (!ringHit) return;
+      const delta = event.deltaX || event.deltaY;
+      if (!delta) return;
+      event.preventDefault();
+      const index = safeRingHitboxes.indexOf(ringHit.object);
+      const pointerDirection = Math.sign(delta);
+      if (moveSafeRingBy(index, -pointerDirection, pointerDirection)) finishSafeDialing();
+    }, { passive: false });
+
+    function getSafeClickableObjects() {
+      const hitboxes = [safeDoorHitbox];
+      if (safeState.doorOpen && !safeState.doorTransition) {
+        hitboxes.push(upperShelfHitbox, lowerShelfHitbox);
+      }
+      return hitboxes.filter(Boolean);
+    }
+
+    async function playDoorSound(opening) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      try {
+        const context = musicAudioContext || letterAudioContext || new AudioContextClass();
+        if (!musicAudioContext && !letterAudioContext) letterAudioContext = context;
+        if (context.state !== 'running') await context.resume();
+        if (context.state !== 'running') return;
+        const now = context.currentTime;
+        const duration = opening ? 0.22 : 0.18;
+        const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
+        const samples = buffer.getChannelData(0);
+        for (let i = 0; i < samples.length; i++) {
+          samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length);
+        }
+        const noise = context.createBufferSource();
+        const filter = context.createBiquadFilter();
+        const noiseGain = context.createGain();
+        noise.buffer = buffer;
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(opening ? 920 : 410, now);
+        filter.frequency.exponentialRampToValueAtTime(opening ? 560 : 230, now + duration);
+        filter.Q.setValueAtTime(opening ? 0.85 : 0.65, now);
+        noiseGain.gain.setValueAtTime(0.0001, now);
+        noiseGain.gain.linearRampToValueAtTime(opening ? 0.028 : 0.035, now + 0.025);
+        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        noise.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(context.destination);
+        noise.start(now);
+        noise.stop(now + duration + 0.01);
+
+        const notes = opening ? [783.99, 987.77, 1174.66] : [196, 146.83];
+        notes.forEach((frequency, index) => {
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+          const start = now + (opening ? index * 0.055 : index * 0.025);
+          const noteDuration = opening ? 0.30 : 0.16;
+          oscillator.type = opening ? 'sine' : 'triangle';
+          oscillator.frequency.setValueAtTime(frequency, start);
+          if (!opening) oscillator.frequency.exponentialRampToValueAtTime(frequency * 0.72, start + noteDuration);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(opening ? 0.018 : 0.022, start + 0.018);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + noteDuration);
+          oscillator.connect(gain);
+          gain.connect(context.destination);
+          oscillator.start(start);
+          oscillator.stop(start + noteDuration + 0.01);
+        });
+      } catch (error) {
+        console.warn('Không thể phát âm thanh cửa gỗ:', error);
+      }
+    }
+
+    function toggleDoor() {
+      if (!doorPivot || letterIsOpen || albumIsOpen) return;
+      doorOpen = !doorOpen;
+      doorTargetAngle = doorOpen ? -1.30 : 0;
+      doorTransition = {
+        start: performance.now(),
+        duration: 820,
+        fromAngle: doorAngle,
+        toAngle: doorTargetAngle,
+        opening: doorOpen
+      };
+      if (doorOpen && doorSnowPoints) doorSnowPoints.visible = true;
+      void playDoorSound(doorOpen);
+    }
+
+    function updateDoorMotion(now) {
+      if (!doorTransition) return;
+      const transition = doorTransition;
+      const raw = clamp((now - transition.start) / transition.duration, 0, 1);
+      const eased = transition.opening ? easeOutCubic(raw) : easeInOutCubic(raw);
+      doorAngle = THREE.MathUtils.lerp(transition.fromAngle, transition.toAngle, eased);
+      doorPivot.rotation.y = doorAngle;
+      if (doorLightDecal) {
+        doorLightDecal.material.opacity = 0.16 * clamp(Math.abs(doorAngle) / 1.30, 0, 1);
+      }
+      if (raw >= 1) {
+        doorAngle = transition.toAngle;
+        doorPivot.rotation.y = doorAngle;
+        if (!doorOpen && doorSnowPoints) doorSnowPoints.visible = false;
+        doorTransition = null;
+      }
+    }
+
+    function toggleSafeDoor() {
+      if (!safeDoorPivot || letterIsOpen || albumIsOpen || safeState.doorTransition) return;
+      if (!safeState.unlocked) {
+        focusSafeLock();
+        return;
+      }
+
+      safeState.doorOpen = !safeState.doorOpen;
+      safeState.doorTransition = {
+        start: performance.now(),
+        duration: 760,
+        fromAngle: safeState.doorAngle,
+        toAngle: safeState.doorOpen ? THREE.MathUtils.degToRad(109) : 0,
+        opening: safeState.doorOpen
+      };
+      if (!safeState.doorOpen) {
+        if (upperShelfHitbox) upperShelfHitbox.visible = false;
+        if (lowerShelfHitbox) lowerShelfHitbox.visible = false;
+        if (albumClosedHitbox) albumClosedHitbox.visible = false;
+      }
+      if (safeHandleGlow) safeHandleGlow.visible = !safeState.doorOpen;
+      if (safeHandleSparkles) safeHandleSparkles.visible = !safeState.doorOpen;
+    }
+
+    function updateSafeMotion(now) {
+      if (safeState.unlockTransition &&
+          now - safeState.unlockTransition.start >= safeState.unlockTransition.duration) {
+        safeState.unlockTransition = null;
+        safeState.unlocked = true;
+        safeState.handleTransition = {
+          start: now,
+          duration: 420,
+          fromAngle: safeHandlePivot.rotation.z,
+          toAngle: safeHandlePivot.rotation.z + Math.PI * 0.5
+        };
+        safeLockFocused = false;
+        safeRingDrag = null;
+        activeDragRing = -1;
+        controls.enabled = false;
+        const saved = safeSavedCamera;
+        if (saved) {
+          startSafeCameraTransition(saved.position, saved.target, 680, () => {
+            controls.minDistance = saved.minDistance;
+            controls.enabled = !safeState.doorTransition;
+            safeSavedCamera = null;
+          });
+        }
+        toggleSafeDoor();
+      }
+
+      if (safeCameraTransition) {
+        const transition = safeCameraTransition;
+        const raw = clamp((now - transition.start) / transition.duration, 0, 1);
+        const eased = easeInOutCubic(raw);
+        camera.position.lerpVectors(transition.fromPosition, transition.toPosition, eased);
+        controls.target.lerpVectors(transition.fromTarget, transition.toTarget, eased);
+        camera.lookAt(controls.target);
+        if (raw >= 1) {
+          camera.position.copy(transition.toPosition);
+          controls.target.copy(transition.toTarget);
+          camera.lookAt(controls.target);
+          controls.update();
+          safeCameraTransition = null;
+          if (transition.onComplete) transition.onComplete();
+        }
+      }
+
+      if (safeState.handleTransition && safeHandlePivot) {
+        const transition = safeState.handleTransition;
+        const raw = clamp((now - transition.start) / transition.duration, 0, 1);
+        safeHandlePivot.rotation.z = THREE.MathUtils.lerp(
+          transition.fromAngle,
+          transition.toAngle,
+          easeOutCubic(raw)
+        );
+        if (raw >= 1) {
+          safeHandlePivot.rotation.z = transition.toAngle;
+          safeState.handleTransition = null;
+        }
+      }
+
+      const transition = safeState.doorTransition;
+      if (!transition || !safeDoorPivot) return;
+      const raw = clamp((now - transition.start) / transition.duration, 0, 1);
+      const eased = transition.opening ? easeOutCubic(raw) : easeInOutCubic(raw);
+      safeState.doorAngle = THREE.MathUtils.lerp(transition.fromAngle, transition.toAngle, eased);
+      safeDoorPivot.rotation.y = safeState.doorAngle;
+      if (raw >= 1) {
+        safeState.doorAngle = transition.toAngle;
+        safeDoorPivot.rotation.y = safeState.doorAngle;
+        safeState.doorTransition = null;
+        if (!transition.opening) {
+          safeState.unlocked = false;
+          safeState.ringProgress = 0;
+          resetSafeCombination();
+          lockVaultMemory();
+          if (safeHandlePivot) safeHandlePivot.rotation.z = 0;
+        }
+        if (upperShelfHitbox) upperShelfHitbox.visible = safeState.doorOpen;
+        if (lowerShelfHitbox) lowerShelfHitbox.visible = safeState.doorOpen;
+        if (albumClosedHitbox) albumClosedHitbox.visible = safeState.doorOpen && !albumIsOpen;
+        if (safeState.doorOpen && !safeCameraTransition) controls.enabled = true;
+      }
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || letterIsOpen ||
+          (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+        albumPointerDown = null;
+        doorPointerDown = null;
+        safePointerDown = null;
+        return;
+      }
+      if (safeLockFocused) {
+        if (safeRingDrag) return;
+        albumPointerDown = null;
+        doorPointerDown = null;
+        safePointerDown = null;
+        if (safeCameraTransition || safeState.unlockTransition) return;
+        setSafeRay(event);
+        const ringHit = safeRaycaster.intersectObjects(safeRingHitboxes, false)[0];
+        if (ringHit) {
+          activeDragRing = safeRingHitboxes.indexOf(ringHit.object);
+          safeRingDrag = {
+            index: activeDragRing,
+            pointerId: event.pointerId,
+            lastX: event.clientX,
+            totalPixels: 0,
+            appliedSteps: 0,
+            cancelled: false
+          };
+          renderer.domElement.setPointerCapture(event.pointerId);
+          event.preventDefault();
+          return;
+        }
+        safePointerDown = { x: event.clientX, y: event.clientY, focusedOutside: true };
+        return;
+      }
+      albumPointerDown = { x: event.clientX, y: event.clientY };
+      doorPointerDown = albumIsOpen ? null : { x: event.clientX, y: event.clientY };
+      safePointerDown = albumIsOpen ? null : { x: event.clientX, y: event.clientY };
+      switchPointerDown = (albumIsOpen || letterIsOpen || safeLockFocused) ? null : { x: event.clientX, y: event.clientY };
+      renderer.domElement.style.cursor = '';
+    });
+
+    renderer.domElement.addEventListener('pointerup', (event) => {
+      if (safeRingDrag && event.pointerId === safeRingDrag.pointerId) {
+        applySafeRingDrag(event);
+        const drag = safeRingDrag;
+        safeRingDrag = null;
+        activeDragRing = -1;
+        if (renderer.domElement.hasPointerCapture(event.pointerId)) {
+          renderer.domElement.releasePointerCapture(event.pointerId);
+        }
+        if (!drag.cancelled) finishSafeDialing();
+        return;
+      }
+
+      if (safePointerDown && safePointerDown.focusedOutside) {
+        const start = safePointerDown;
+        safePointerDown = null;
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 8 &&
+            !safeCameraTransition && !safeState.unlockTransition) {
+          leaveSafeLock();
+        }
+        return;
+      }
+
+      if (safePointerDown) {
+        const start = safePointerDown;
+        safePointerDown = null;
+        const distance = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+        if (!letterIsOpen && !albumIsOpen && distance < 8 &&
+            !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+          setSafeRay(event);
+          const safeHit = safeRaycaster.intersectObjects(getSafeClickableObjects(), false)[0];
+          if (safeHit) {
+            albumPointerDown = null;
+            doorPointerDown = null;
+            if (safeState.doorTransition) return;
+            if (safeHit.object === safeDoorHitbox) {
+              toggleSafeDoor();
+            } else if (safeState.doorOpen && safeHit.object === upperShelfHitbox &&
+                CONFIG.livingRoom.safe.topItem === 'scroll') {
+              setLetterOpen(true);
+            } else if (safeState.doorOpen && safeHit.object === lowerShelfHitbox &&
+                CONFIG.livingRoom.safe.bottomItem === 'album') {
+              beginAlbumOpen();
+            }
+            return;
+          }
+        }
+      }
+      if (switchPointerDown) {
+        const swStart = switchPointerDown;
+        switchPointerDown = null;
+        const swDist = Math.hypot(event.clientX - swStart.x, event.clientY - swStart.y);
+        if (!albumIsOpen && !letterIsOpen && !safeLockFocused && wallSwitchRefs && swDist < 6 &&
+            !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+          setSwitchRay(event);
+          const swHit = switchRaycaster.intersectObjects(wallSwitchRefs.hitboxes, false)[0];
+          if (swHit && swHit.object.userData.switchId) {
+            doorPointerDown = null;
+            albumPointerDown = null;
+            safePointerDown = null;
+            toggleWallSwitch(swHit.object.userData.switchId);
+            return;
+          }
+        }
+      }
+      if (doorPointerDown) {
+        const start = doorPointerDown;
+        doorPointerDown = null;
+        const distance = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+        if (!albumIsOpen && !letterIsOpen && distance < 8 &&
+            !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+          setDoorRay(event);
+          if (doorHitbox && doorRaycaster.intersectObject(doorHitbox, false).length > 0) {
+            albumPointerDown = null;
+            toggleDoor();
+            return;
+          }
+        }
+      }
+      if (albumPointerDown && !letterIsOpen) {
+        const start = albumPointerDown;
+        albumPointerDown = null;
+        const deltaX = event.clientX - start.x;
+        const deltaY = event.clientY - start.y;
+        const distance = Math.hypot(deltaX, deltaY);
+        if (albumIsOpen) {
+          if (albumClosing || albumCameraTransition || albumTurn) return;
+          if (Math.abs(deltaX) > 40 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+            turnAlbumPage(deltaX < 0 ? 1 : -1);
+            return;
+          }
+          if (distance >= 8 ||
+              (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+            return;
+          }
+          setAlbumRay(event);
+          const hit = albumRaycaster.intersectObject(albumOpenHitbox, false)[0];
+          if (!hit) {
+            event.preventDefault();
+            event.stopPropagation();
+            requestAlbumClose();
+          } else {
+            const localPoint = albumRoot.worldToLocal(hit.point.clone());
+            turnAlbumPage(localPoint.x < 0 ? -1 : 1);
+          }
+          return;
+        }
+        if (distance < 8 &&
+            !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+          setAlbumRay(event);
+          if (safeState.doorOpen && !safeState.doorTransition &&
+              albumRaycaster.intersectObject(albumClosedHitbox, false).length > 0) {
+            beginAlbumOpen();
+            return;
+          }
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('pointercancel', (event) => {
+      if (safeRingDrag && event.pointerId !== safeRingDrag.pointerId) return;
+      albumPointerDown = null;
+      doorPointerDown = null;
+      safePointerDown = null;
+      switchPointerDown = null;
+      safeRingDrag = null;
+      activeDragRing = -1;
+      if (renderer.domElement.hasPointerCapture(event.pointerId)) {
+        renderer.domElement.releasePointerCapture(event.pointerId);
+      }
+    });
+
+    renderer.domElement.addEventListener('pointermove', (event) => {
+      if (safeRingDrag) {
+        applySafeRingDrag(event);
+        renderer.domElement.style.cursor = 'ew-resize';
+        return;
+      }
+      if (safeLockFocused) {
+        if (letterIsOpen || albumIsOpen || safeCameraTransition || safeState.unlockTransition) {
+          renderer.domElement.style.cursor = '';
+          return;
+        }
+        setSafeRay(event);
+        const overRing = safeRaycaster.intersectObjects(safeRingHitboxes, false).length > 0;
+        renderer.domElement.style.cursor = overRing ? 'ew-resize' : '';
+        return;
+      }
+      if (letterIsOpen || albumIsOpen || albumPointerDown ||
+          doorPointerDown || safePointerDown || switchPointerDown || event.buttons !== 0) {
+        renderer.domElement.style.cursor = '';
+        return;
+      }
+      setAlbumRay(event);
+      setDoorRay(event);
+      setSafeRay(event);
+      setSwitchRay(event);
+      const safeHits = safeRaycaster.intersectObjects(getSafeClickableObjects(), false);
+      const overSafe = safeHits.length > 0;
+      const overAlbum = safeState.doorOpen && !safeState.doorTransition && albumClosedHitbox &&
+        albumRaycaster.intersectObject(albumClosedHitbox, false).length > 0;
+      const overDoor = doorHitbox && doorRaycaster.intersectObject(doorHitbox, false).length > 0;
+      const overSwitch = wallSwitchRefs && switchRaycaster.intersectObjects(wallSwitchRefs.hitboxes, false).length > 0;
+      renderer.domElement.style.cursor = overSafe || overAlbum || overDoor || overSwitch ? 'pointer' : '';
+    });
+
+    document.getElementById('album-prev').addEventListener('click', () => turnAlbumPage(-1));
+    document.getElementById('album-next').addEventListener('click', () => turnAlbumPage(1));
+
+    letterCloseButton.addEventListener('click', () => setLetterOpen(false));
+    letterOverlay.addEventListener('click', (event) => {
+      if (event.target === letterOverlay) setLetterOpen(false);
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && letterIsOpen) {
+        event.preventDefault();
+        setLetterOpen(false);
+      }
+    });
+    window.addEventListener('keydown', (event) => {
+      if (!albumIsOpen || letterIsOpen) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        requestAlbumClose();
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        turnAlbumPage(1);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        turnAlbumPage(-1);
+      }
+    });
+
+    let musicAudioContext = null;
+    let musicMasterGain = null;
+    let musicCompressor = null;
+    let sleighBellBuffer = null;
+    let musicTimer = null;
+    let musicSuspendTimer = null;
+    let musicNoteIndex = 0;
+    let musicBeatPosition = 0;
+    let nextMusicNoteTime = 0;
+    let musicEnabled = false;
+    let userPausedMusic = false;
+    const musicUnlockEvents = ['pointerdown', 'click', 'keydown', 'touchstart'];
+    const musicButton = document.getElementById('music-btn');
+    const musicLabel = musicButton.querySelector('.label');
+
+    function updateMusicButton(enabled) {
+      musicButton.setAttribute('aria-pressed', String(enabled));
+      musicButton.setAttribute(
+        'aria-label',
+        enabled ? 'Tắt nhạc Giáng sinh' : 'Bật nhạc Giáng sinh'
+      );
+      musicButton.title = enabled ? 'Tắt nhạc Giáng sinh' : 'Bật nhạc Giáng sinh';
+    }
+
+    function playMusicTone(midiNote, startTime, duration, volume, waveform, octaveLevel = 0.12) {
+      const frequency = 440 * Math.pow(2, (midiNote - 69) / 12);
+      const voice = musicAudioContext.createGain();
+      const octaveGain = musicAudioContext.createGain();
+      const oscillator = musicAudioContext.createOscillator();
+      const octaveOscillator = musicAudioContext.createOscillator();
+      const attack = Math.min(0.018, duration * 0.25);
+      const endTime = startTime + duration;
+
+      oscillator.type = waveform;
+      oscillator.frequency.setValueAtTime(frequency, startTime);
+      octaveOscillator.type = 'sine';
+      octaveOscillator.frequency.setValueAtTime(frequency * 2, startTime);
+
+      voice.gain.setValueAtTime(0.0001, startTime);
+      voice.gain.linearRampToValueAtTime(volume, startTime + attack);
+      voice.gain.exponentialRampToValueAtTime(
+        0.0001,
+        startTime + Math.max(attack + 0.01, duration * 0.82)
+      );
+      octaveGain.gain.setValueAtTime(octaveLevel, startTime);
+
+      oscillator.connect(voice);
+      octaveOscillator.connect(octaveGain);
+      octaveGain.connect(voice);
+      voice.connect(musicMasterGain);
+
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        octaveOscillator.disconnect();
+        octaveGain.disconnect();
+        voice.disconnect();
+      };
+      oscillator.start(startTime);
+      octaveOscillator.start(startTime);
+      oscillator.stop(endTime);
+      octaveOscillator.stop(endTime);
+    }
+
+    function createSleighBellBuffer() {
+      if (sleighBellBuffer) return sleighBellBuffer;
+
+      const frameCount = Math.floor(
+        musicAudioContext.sampleRate * CONFIG.music.sleighBellDuration
+      );
+      sleighBellBuffer = musicAudioContext.createBuffer(
+        1,
+        frameCount,
+        musicAudioContext.sampleRate
+      );
+      const samples = sleighBellBuffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) {
+        samples[i] = Math.random() * 2 - 1;
+      }
+      return sleighBellBuffer;
+    }
+
+    function playSleighBell(startTime, volume) {
+      const source = musicAudioContext.createBufferSource();
+      const highpass = musicAudioContext.createBiquadFilter();
+      const bandpass = musicAudioContext.createBiquadFilter();
+      const envelope = musicAudioContext.createGain();
+      const endTime = startTime + CONFIG.music.sleighBellDuration;
+
+      source.buffer = createSleighBellBuffer();
+      highpass.type = 'highpass';
+      highpass.frequency.setValueAtTime(5400, startTime);
+      bandpass.type = 'bandpass';
+      bandpass.frequency.setValueAtTime(8200, startTime);
+      bandpass.Q.setValueAtTime(0.9, startTime);
+
+      envelope.gain.setValueAtTime(0.0001, startTime);
+      envelope.gain.linearRampToValueAtTime(volume, startTime + 0.004);
+      envelope.gain.exponentialRampToValueAtTime(
+        0.0001,
+        startTime + CONFIG.music.sleighBellDuration * 0.9
+      );
+
+      source.connect(highpass);
+      highpass.connect(bandpass);
+      bandpass.connect(envelope);
+      envelope.connect(musicMasterGain);
+      source.onended = () => {
+        source.disconnect();
+        highpass.disconnect();
+        bandpass.disconnect();
+        envelope.disconnect();
+      };
+      source.start(startTime);
+      source.stop(endTime);
+    }
+
+    function scheduleMusicAccompaniment(startTime, beats) {
+      const beatDuration = 60 / CONFIG.music.tempo;
+      const halfBeatCount = Math.round(beats * 2);
+
+      for (let step = 0; step < halfBeatCount; step++) {
+        const beatPosition = musicBeatPosition + step * 0.5;
+        const eventTime = startTime + step * beatDuration * 0.5;
+        const chord = CONFIG.music.chords[
+          Math.floor(beatPosition / 4) % CONFIG.music.chords.length
+        ];
+        const backingLevel = chord[4];
+        const bellLevel = chord[5];
+        const isQuarterBeat = Math.round(beatPosition * 2) % 2 === 0;
+        const barBeat = Math.floor(beatPosition) % 4;
+        const bassNote = isQuarterBeat ? chord[0] : chord[0] + 7;
+
+        playMusicTone(
+          bassNote,
+          eventTime,
+          beatDuration * 0.32,
+          CONFIG.music.bassVolume * backingLevel * (isQuarterBeat ? 1 : 0.58),
+          'sine',
+          0
+        );
+
+        if (isQuarterBeat) {
+          if (barBeat === 0 || barBeat === 2) {
+            for (const note of chord.slice(1, 4)) {
+              playMusicTone(
+                note,
+                eventTime,
+                beatDuration * 0.34,
+                CONFIG.music.harmonyVolume * backingLevel,
+                'sine',
+                0
+              );
+            }
+          }
+          if (CONFIG.music.sleighBellsEnabled && bellLevel > 0) {
+            const accent = barBeat === 0 ? 1 : 0.76;
+            playSleighBell(
+              eventTime,
+              CONFIG.music.sleighBellVolume * bellLevel * accent
+            );
+          }
+        }
+      }
+    }
+
+    function scheduleMusicNotes() {
+      if (!musicEnabled || !musicAudioContext || musicAudioContext.state !== 'running') {
+        return;
+      }
+
+      const lookAhead = 0.35;
+      while (nextMusicNoteTime < musicAudioContext.currentTime + lookAhead) {
+        const [midiNote, beats] = CONFIG.music.melody[musicNoteIndex];
+        const beatDuration = 60 / CONFIG.music.tempo * beats;
+        if (midiNote !== null) {
+          playMusicTone(
+            midiNote,
+            nextMusicNoteTime,
+            beatDuration * CONFIG.music.staccato,
+            CONFIG.music.melodyVolume,
+            'triangle',
+            0.14
+          );
+        }
+        scheduleMusicAccompaniment(nextMusicNoteTime, beats);
+        nextMusicNoteTime += beatDuration;
+        musicBeatPosition += beats;
+        musicNoteIndex = (musicNoteIndex + 1) % CONFIG.music.melody.length;
+        if (musicNoteIndex === 0) {
+          musicBeatPosition = 0;
+          nextMusicNoteTime += CONFIG.music.phraseGapSeconds;
+        }
+      }
+    }
+
+    async function startMusic({ silentIfBlocked = false } = {}) {
+      if (musicEnabled) return;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) {
+        musicButton.disabled = true;
+        musicLabel.textContent = 'Unavailable';
+        musicButton.title = 'Web Audio không được trình duyệt hỗ trợ.';
+        removeMusicUnlockListeners();
+        return;
+      }
+
+      try {
+        if (!musicAudioContext) {
+          musicAudioContext = new AudioContextClass();
+          musicMasterGain = musicAudioContext.createGain();
+          musicCompressor = musicAudioContext.createDynamicsCompressor();
+          musicCompressor.threshold.setValueAtTime(-18, musicAudioContext.currentTime);
+          musicCompressor.knee.setValueAtTime(16, musicAudioContext.currentTime);
+          musicCompressor.ratio.setValueAtTime(3.5, musicAudioContext.currentTime);
+          musicCompressor.attack.setValueAtTime(0.004, musicAudioContext.currentTime);
+          musicCompressor.release.setValueAtTime(0.18, musicAudioContext.currentTime);
+          musicMasterGain.gain.setValueAtTime(0.0001, musicAudioContext.currentTime);
+          musicMasterGain.connect(musicCompressor);
+          musicCompressor.connect(musicAudioContext.destination);
+        }
+        if (musicSuspendTimer !== null) {
+          window.clearTimeout(musicSuspendTimer);
+          musicSuspendTimer = null;
+        }
+        if (musicAudioContext.state !== 'running') {
+          await musicAudioContext.resume();
+        }
+        if (musicAudioContext.state !== 'running') {
+          throw new Error('AudioContext chưa chuyển sang trạng thái phát.');
+        }
+        if (musicEnabled) return;
+
+        musicEnabled = true;
+        updateMusicButton(true);
+        const now = musicAudioContext.currentTime;
+        musicMasterGain.gain.cancelScheduledValues(now);
+        musicMasterGain.gain.setValueAtTime(
+          Math.max(0.0001, musicMasterGain.gain.value),
+          now
+        );
+        musicMasterGain.gain.setTargetAtTime(
+          CONFIG.music.masterVolume,
+          now,
+          CONFIG.music.fadeSeconds / 3
+        );
+        musicNoteIndex = 0;
+        musicBeatPosition = 0;
+        nextMusicNoteTime = now + 0.04;
+        scheduleMusicNotes();
+        musicTimer = window.setInterval(scheduleMusicNotes, 100);
+        removeMusicUnlockListeners();
+      } catch (error) {
+        musicEnabled = false;
+        updateMusicButton(false);
+        if (!silentIfBlocked) {
+          musicButton.title = `Không thể khởi tạo âm thanh: ${error.message}`;
+        }
+      }
+    }
+
+    function stopMusic() {
+      musicEnabled = false;
+      updateMusicButton(false);
+      if (musicTimer !== null) {
+        window.clearInterval(musicTimer);
+        musicTimer = null;
+      }
+      if (!musicAudioContext || !musicMasterGain) return;
+
+      const now = musicAudioContext.currentTime;
+      const fadeEnd = now + CONFIG.music.fadeSeconds;
+      musicMasterGain.gain.cancelScheduledValues(now);
+      musicMasterGain.gain.setValueAtTime(
+        Math.max(0.0001, musicMasterGain.gain.value),
+        now
+      );
+      musicMasterGain.gain.linearRampToValueAtTime(0.0001, fadeEnd);
+
+      if (musicSuspendTimer !== null) {
+        window.clearTimeout(musicSuspendTimer);
+      }
+      musicSuspendTimer = window.setTimeout(async () => {
+        if (!musicEnabled && musicAudioContext.state === 'running') {
+          try {
+            await musicAudioContext.suspend();
+          } catch (error) {
+            musicButton.title = `Không thể tạm dừng âm thanh: ${error.message}`;
+          }
+        }
+        musicSuspendTimer = null;
+      }, CONFIG.music.fadeSeconds * 1000 + 50);
+    }
+
+    function removeMusicUnlockListeners() {
+      for (const eventName of musicUnlockEvents) {
+        window.removeEventListener(eventName, handleMusicUnlock);
+      }
+    }
+
+    function handleMusicUnlock(event) {
+      if (event.target instanceof Element && event.target.closest('#music-btn')) {
+        return;
+      }
+      if (!musicEnabled && !userPausedMusic) {
+        void startMusic({ silentIfBlocked: true });
+      }
+    }
+
+    for (const eventName of musicUnlockEvents) {
+      window.addEventListener(eventName, handleMusicUnlock);
+    }
+
+    musicButton.addEventListener('click', () => {
+      if (musicEnabled) {
+        userPausedMusic = true;
+        stopMusic();
+      } else {
+        userPausedMusic = false;
+        void startMusic();
+      }
+    });
+
+    document.getElementById('replay-btn').addEventListener('click', () => {
+      resetAnimation();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!letterIsOpen && !safeLockFocused &&
+          (e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        resetAnimation();
+      }
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || letterIsOpen || albumIsOpen) return;
+      if (safeLockFocused) {
+        event.preventDefault();
+        leaveSafeLock();
+      } else if (safeState.doorOpen && !safeState.doorTransition) {
+        event.preventDefault();
+        toggleSafeDoor();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      const pixelRatio = getRenderPixelRatio();
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      composer.setPixelRatio(pixelRatio);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      const bloomWidth = Math.max(
+        1,
+        Math.floor(window.innerWidth * pixelRatio * 0.7)
+      );
+      const bloomHeight = Math.max(
+        1,
+        Math.floor(window.innerHeight * pixelRatio * 0.7)
+      );
+      bloomPass.resolution.set(bloomWidth, bloomHeight);
+      bloomPass.setSize(bloomWidth, bloomHeight);
+
+      snowMat.uniforms.uPixelRatio.value = pixelRatio;
+      sparkMat.uniforms.uPixelRatio.value = pixelRatio;
+      bokehMat.uniforms.uPixelRatio.value = pixelRatio;
+
+      if (albumIsOpen) {
+        const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+        camera.fov = aspect < 1 ? 58 : 54;
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        if (!albumCameraTransition) {
+          const pose = getAlbumCameraPose();
+          camera.position.copy(pose.position);
+          controls.target.copy(pose.target);
+          camera.up.copy(pose.up);
+          camera.lookAt(pose.target);
+        }
+      } else {
+        updateCameraFraming(false);
+      }
+      updateAlbumBackdrop();
+    });
+
+    const _zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+
+    function frame() {
+      requestAnimationFrame(frame);
+
+      const now = performance.now() * 0.001;
+      const dt = Math.min(now - prevNow, 0.05);
+      prevNow = now;
+
+      const time = Math.max(now - animStartTime, 0);
+      const sceneTime = Math.max(now - sceneStartTime, 0);
+      const angle = time * CONFIG.rotationSpeed;
+
+      // 1. Toàn bộ cây xoay tròn mượt quanh trục Y (GIỮ NGUYÊN)
+      tree.rotation.y = angle;
+      tree.updateMatrixWorld();
+
+      // 2. Truyền biến thời gian cho các ShaderMaterial (dây đèn, cực quang, mặt kính, mặt sàn)
+      lightBulbMat.uniforms.clock.value = time;
+      foliageLightUniforms.uClock.value = time;
+      groundUniforms.uTime.value = time;
+      if (skyPlaneMatRef) {
+        skyPlaneMatRef.uniforms.uTime.value = time;
+        skyPlaneMatRef.uniforms.uEnableAurora.value = CONFIG.enableAurora ? 1.0 : 0.0;
+      }
+      if (windowGlassMatRef) {
+        windowGlassMatRef.uniforms.uTime.value = time;
+        windowGlassMatRef.uniforms.uTreeWarmth.value = smoothstepJS(0.5, 6.8, time);
+      }
+
+      // 3. Mọc tuần tự các cụm cành thông (GIỮ NGUYÊN)
+      if (time <= growthAnimationEnd) {
+        const touchedMeshes = new Set();
+        for (let i = 0; i < instancedBranches.length; i++) {
+          const item = instancedBranches[i];
+          const age = Math.max(time - item.delay, 0);
+          const s = age > 0 ? easeOutCubic(age / item.duration) : 0;
+
+          if (s !== item.lastS) {
+            item.lastS = s;
+            const obj = item.obj;
+            obj.visible = s > 0;
+            if (obj.visible) {
+              obj.scale.copy(item.targetScale).multiplyScalar(s);
+              obj.updateMatrix();
+              item.mesh.setMatrixAt(item.index, obj.matrix);
+            } else {
+              item.mesh.setMatrixAt(item.index, _zeroMatrix);
+            }
+            touchedMeshes.add(item.mesh);
+          }
+        }
+
+        // 4. Mọc tuần tự các bóng đèn xoắn ốc (GIỮ NGUYÊN)
+        for (let i = 0; i < instancedLights.length; i++) {
+          const item = instancedLights[i];
+          const age = Math.max(time - item.delay, 0);
+          const s = age > 0 ? easeOutCubic(age / item.duration) : 0;
+
+          if (s !== item.lastS) {
+            item.lastS = s;
+            const obj = item.obj;
+            obj.visible = s > 0;
+            if (obj.visible) {
+              obj.scale.setScalar(s * item.baseScale);
+              obj.updateMatrix();
+              item.mesh.setMatrixAt(item.index, obj.matrix);
+            } else {
+              item.mesh.setMatrixAt(item.index, _zeroMatrix);
+            }
+            touchedMeshes.add(item.mesh);
+          }
+        }
+
+        // 5. Mọc tuần tự quả châu trang trí (GIỮ NGUYÊN)
+        for (let i = 0; i < instancedOrnaments.length; i++) {
+          const item = instancedOrnaments[i];
+          const age = Math.max(time - item.delay, 0);
+          const s = age > 0 ? easeOutBack(age / item.duration, 1.55) : 0;
+
+          if (s !== item.lastS) {
+            item.lastS = s;
+            const obj = item.obj;
+            obj.visible = s > 0;
+            if (obj.visible) {
+              obj.scale.setScalar(s * item.baseScale);
+              obj.updateMatrix();
+              item.ballMesh.setMatrixAt(item.ballIndex, obj.matrix);
+              item.capMesh.setMatrixAt(item.capIndex, obj.matrix);
+            } else {
+              item.ballMesh.setMatrixAt(item.ballIndex, _zeroMatrix);
+              item.capMesh.setMatrixAt(item.capIndex, _zeroMatrix);
+            }
+            touchedMeshes.add(item.ballMesh);
+            touchedMeshes.add(item.capMesh);
+          }
+        }
+
+        touchedMeshes.forEach((m) => {
+          m.instanceMatrix.needsUpdate = true;
+        });
+
+        // 6. Mọc tuần tự lõi thân trên & ngôi sao đỉnh (GIỮ NGUYÊN)
+        for (let i = 0; i < animatedItems.length; i++) {
+          const item = animatedItems[i];
+          const obj = item.obj;
+          const age = Math.max(time - item.delay, 0);
+          const s = age > 0 ? item.ease(age / item.duration) : 0;
+          obj.visible = s > 0;
+          obj.scale.setScalar(s * item.baseScale);
+        }
+
+        // 6B. Xuất hiện êm (nảy nhẹ) các hộp quà 3D quanh gốc cây trên thảm
+        for (let i = 0; i < giftBoxesAnimated.length; i++) {
+          const item = giftBoxesAnimated[i];
+          const obj = item.obj;
+          const age = Math.max(time - item.delay, 0);
+          const s = age > 0 ? item.ease(age / item.duration) : 0;
+          obj.visible = s > 0;
+          obj.scale.setScalar(s * item.baseScale);
+        }
+      }
+
+      // 7. Ngôi sao đỉnh xuất hiện ở ~7.5s và xoay/đung đưa độc lập (GIỮ NGUYÊN)
+      star.rotation.y = -angle + CONFIG.starSwayAmp * Math.sin(time * CONFIG.starSwaySpeed);
+      star.rotation.z = 0.045 * Math.cos(time * 1.25);
+
+      const starProgress = clamp((time - CONFIG.starAppearTime) / CONFIG.starGrowDuration, 0, 1);
+      starPointLight.intensity = easeOutCubic(starProgress) * 1.8;
+
+      // 8. Ánh sáng phản chiếu vàng ấm và bóng đổ mềm trên mặt thảm & sàn gỗ
+      const lowerTierReady = smoothstepJS(CONFIG.introPause + 0.25, CONFIG.introPause + 2.0, time);
+      groundUniforms.uLowerGlow.value = lowerTierReady;
+      groundUniforms.uTreeCoverage.value = smoothstepJS(CONFIG.introPause + 0.15, CONFIG.introPause + 1.8, time);
+      baseWarmLight.intensity = lowerTierReady * 1.65 * (0.94 + 0.06 * Math.sin(time * 3.1));
+
+      // 9. Cập nhật vệt sáng dẫn đường, tuyết ngoài trời, bokeh & chữ chúc mừng
+      updateCometTrail(time, dt);
+      updateSnow(sceneTime);
+      if (doorSnowUniforms) doorSnowUniforms.uTime.value = sceneTime;
+      updateBokeh(sceneTime, time);
+      updateGreetingOverlay(time);
+      updateCabinAccents(time);
+
+      if (!albumIsOpen && !safeLockFocused && !safeCameraTransition) controls.update();
+      updateAlbumMotion(performance.now());
+      updateDoorMotion(performance.now());
+      updateSafeMotion(performance.now());
+      composer.render();
+    }
+
+    requestAnimationFrame(frame);
+    void startMusic({ silentIfBlocked: true });
+  </script>
+</body>
+</html>
