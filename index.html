@@ -7000,7 +7000,8 @@
             metalness: 0.0
           });
 
-          // A. Lớp tóc nền (hair cap) ôm hộp sọ có độ phồng chân tóc (root lift) & gờ thớ mảnh, đường chân tóc cao thoáng bo chữ S mềm qua hai góc trán (hết dáng mũ cứng/tam giác sụp sát mắt)
+          // A. Lớp tóc nền (hair cap) ôm hộp sọ với đường ngôi rẽ lệch sâu bên PHẢI màn hình (azim = +0.44 ~ 7/3), phồng chân tóc bên mái đổ sang TRÁI & kín da đầu ở mọi góc nhìn
+          const partAzim = 0.44; // local +X -> bên PHẢI màn hình (sát bạn nam)
           const capSegU = 48;
           const capSegV = 22;
           const capPos = [];
@@ -7012,27 +7013,29 @@
               const tu = iu / capSegU;
               const azim = -Math.PI + tu * Math.PI * 2; // 0 = chính giữa trán (+Z), +-PI = gáy (-Z)
               const absAz = Math.abs(azim);
+              const distPart = Math.abs(azim - partAzim);
 
-              // Đường chân tóc cao thoáng ở 2 góc trán trên rồi lượn mềm chữ S vòng ngoài gò má ra sau tai
+              // Đường chân tóc phía sau/thái dương kín sọ, phía trước hơi cao thoáng để các dải mái bay 3D phủ chéo phía trước trán
               let bottomElev;
               if (absAz < 1.32) {
                 const tFront = absAz / 1.32;
-                // Giữ vòm trán cao dịu (0.66 -> ~0.48 ở góc trán), sau đó mới uốn cong mềm xuống sau tai (-0.36)
                 const archDrop = 0.24 * Math.pow(tFront, 1.8) + 0.78 * Math.pow(Math.max(0, (tFront - 0.28) / 0.72), 1.55);
-                bottomElev = 0.66 - archDrop;
+                bottomElev = 0.68 - archDrop;
               } else {
                 const tBack = (absAz - 1.32) / (Math.PI - 1.32);
-                bottomElev = -0.36 - 0.34 * Math.sin(tBack * Math.PI * 0.5);
+                bottomElev = -0.34 - 0.36 * Math.sin(tBack * Math.PI * 0.5);
               }
               const elev = THREE.MathUtils.lerp(Math.PI * 0.495, bottomElev, tv);
 
-              // Độ phồng chân tóc tự nhiên hai bên ngôi rẽ + gờ thớ sợi dọc mảnh để hết cảm giác mũ trơn lì
-              const partGroove = 1.0 - 0.50 * Math.exp(-Math.pow(absAz / 0.10, 2)) * Math.max(0, 1.0 - tv * 1.15);
-              const rootLift = 1.0 + 0.34 * Math.exp(-Math.pow((absAz - 0.36) / 0.32, 2)) * Math.sin(tv * Math.PI * 0.85);
-              const strandRib = 1.0 + 0.14 * Math.sin(azim * 18.0) * Math.sin(tv * Math.PI);
+              // Rãnh ngôi rẽ lệch sâu tại azim = +0.44 + độ phồng chân tóc tự nhiên bên trái đường ngôi (azim < +0.44)
+              const partGroove = 1.0 - 0.52 * Math.exp(-Math.pow(distPart / 0.11, 2)) * Math.max(0, 1.0 - tv * 1.15);
+              const sweepSideLift = azim < partAzim && azim > -1.25
+                ? 1.0 + 0.36 * Math.exp(-Math.pow((azim - 0.08) / 0.55, 2)) * Math.sin(tv * Math.PI * 0.85)
+                : 1.0;
+              const strandRib = 1.0 + 0.12 * Math.sin(azim * 18.0) * Math.sin(tv * Math.PI);
               const edgeTaper = tv > 0.84 ? THREE.MathUtils.lerp(1.0, 0.25, (tv - 0.84) / 0.16) : 1.0;
               const backFullness = absAz > 1.45 ? 1.24 : 1.0;
-              const pushOut = 0.019 * partGroove * rootLift * strandRib * edgeTaper * backFullness + 0.004;
+              const pushOut = 0.020 * partGroove * sweepSideLift * strandRib * edgeTaper * backFullness + 0.004;
 
               const p = evalFemaleHeadSurf(azim, elev, pushOut);
               capPos.push(p.x, p.y, p.z);
@@ -7151,27 +7154,69 @@
             headGroup.add(new THREE.Mesh(geo, mat));
           };
 
-          // C. 6 dải tóc mảnh chạy dọc từ đỉnh ngôi rẽ ôm tỏa sang hai bên thái dương (tạo thớ tóc tự nhiên thay vì mũ trơn, không che mắt)
-          for (const s of [-1, 1]) {
-            const isLeft = s < 0;
-            // Dải góc trán trên uốn vòng ngoài gò má ra sau tai
-            addWavyHairRibbon([
-              [s * 0.022, 0.164, 0.082],
-              [s * 0.105, 0.132, 0.095],
-              [s * 0.168, 0.048, 0.048],
-              [s * 0.184, -0.055, -0.025],
-              [s * (isLeft ? 0.215 : 0.172), -0.215, -0.068]
-            ], 0.036, 0.015, s * (isLeft ? 0.018 : 0.010), 0.010, 3.8, isLeft ? 0.2 : 1.5, femaleHairHighlightMat);
+          // C. Mái rẽ ngôi lệch sâu bên PHẢI màn hình (+X, azim ≈ +0.44) đánh phồng chân tóc & đổ vát chéo che trước trán sang bên TRÁI (-X) nối mượt vào khối sóng vai trái
+          // Dùng evalFemaleHeadSurf(azim, elev, pushOut) với pushOut ∈ [+0.026..+0.054] (> faceDecalMesh +0.012) để tuyệt đối không xuyên trán hay Z-fighting, và giữ mép dưới elev >= 0.34 (y >= +0.058) chừa thoáng hoàn toàn 2 con mắt Base64
+          const surfPt = (az, el, push) => {
+            const v = evalFemaleHeadSurf(az, el, push);
+            return [v.x, v.y, v.z];
+          };
 
-            // Dải đỉnh thái dương giữa ôm xuống sau tai
-            addWavyHairRibbon([
-              [s * 0.032, 0.174, 0.012],
-              [s * 0.138, 0.122, 0.018],
-              [s * 0.186, 0.015, -0.028],
-              [s * (isLeft ? 0.228 : 0.176), -0.145, -0.072],
-              [s * (isLeft ? 0.258 : 0.170), -0.345, -0.095]
-            ], 0.044, 0.018, s * (isLeft ? 0.026 : 0.012), 0.012, 4.4, isLeft ? 1.1 : 2.4, femaleHairMat);
-          }
+          // 8 dải mái bay lệch tầng (2 lót tối sát trán, 4 dải chính phồng chân tóc, 2 sợi tơi sáng nhẹ mặt ngoài)
+          const sideSweptBangs = [
+            // 1) Lớp lót sâu phía trong (che kín góc trán giữa-trái, tối hơn ~15% tạo chiều sâu)
+            {
+              pts: [surfPt(0.42, 0.92, 0.028), surfPt(0.12, 0.78, 0.032), surfPt(-0.36, 0.56, 0.030), surfPt(-0.88, 0.34, 0.028), surfPt(-1.32, -0.05, 0.024), [-0.215, -0.225, -0.055]],
+              w: 0.044, th: 0.015, ax: -0.008, az: 0.005, fq: 2.2, ph: 0.2, mat: femaleHairInnerMat
+            },
+            {
+              pts: [surfPt(0.36, 0.80, 0.026), surfPt(-0.02, 0.60, 0.030), surfPt(-0.48, 0.42, 0.028), surfPt(-0.98, 0.22, 0.026), surfPt(-1.36, -0.18, 0.022), [-0.218, -0.295, -0.068]],
+              w: 0.042, th: 0.014, ax: -0.010, az: 0.005, fq: 2.4, ph: 1.1, mat: femaleHairInnerMat
+            },
+            // 2) Lớp mái chính phồng chân tóc vươn cong mềm từ đường ngôi lệch +0.44 đổ vát chéo qua trán sang thái dương trái
+            {
+              pts: [surfPt(0.44, 1.06, 0.036), surfPt(0.18, 0.94, 0.048), surfPt(-0.28, 0.68, 0.044), surfPt(-0.82, 0.42, 0.038), surfPt(-1.26, 0.02, 0.030), [-0.232, -0.255, -0.058]],
+              w: 0.048, th: 0.019, ax: -0.012, az: 0.006, fq: 2.6, ph: 0.5, mat: femaleHairMat
+            },
+            {
+              pts: [surfPt(0.42, 0.96, 0.036), surfPt(0.08, 0.80, 0.046), surfPt(-0.38, 0.54, 0.040), surfPt(-0.90, 0.30, 0.034), surfPt(-1.32, -0.10, 0.026), [-0.242, -0.325, -0.068]],
+              w: 0.046, th: 0.018, ax: -0.014, az: 0.006, fq: 2.8, ph: 1.5, mat: femaleHairMat
+            },
+            {
+              pts: [surfPt(0.38, 0.86, 0.034), surfPt(-0.04, 0.66, 0.042), surfPt(-0.52, 0.44, 0.036), surfPt(-1.02, 0.18, 0.030), surfPt(-1.38, -0.22, 0.024), [-0.235, -0.365, -0.078]],
+              w: 0.040, th: 0.016, ax: -0.012, az: 0.006, fq: 3.0, ph: 2.4, mat: femaleHairMat
+            },
+            {
+              pts: [surfPt(0.46, 1.18, 0.034), surfPt(0.12, 1.06, 0.046), surfPt(-0.42, 0.78, 0.042), surfPt(-0.98, 0.44, 0.036), surfPt(-1.36, -0.02, 0.028), [-0.258, -0.345, -0.082]],
+              w: 0.050, th: 0.019, ax: -0.016, az: 0.008, fq: 3.2, ph: 0.9, mat: femaleHairMat
+            },
+            // 3) 2 sợi tơi mảnh mặt ngoài bắt sáng ấm dịu tạo độ bay tự nhiên của mái phồng
+            {
+              pts: [surfPt(0.43, 1.02, 0.044), surfPt(0.12, 0.88, 0.054), surfPt(-0.34, 0.62, 0.048), surfPt(-0.88, 0.36, 0.040), surfPt(-1.30, -0.06, 0.030), [-0.246, -0.285, -0.062]],
+              w: 0.028, th: 0.013, ax: -0.010, az: 0.005, fq: 2.6, ph: 0.3, mat: femaleHairHighlightMat
+            },
+            {
+              pts: [surfPt(0.36, 0.88, 0.040), surfPt(-0.08, 0.64, 0.046), surfPt(-0.58, 0.42, 0.038), surfPt(-1.06, 0.14, 0.030), surfPt(-1.38, -0.24, 0.024), [-0.228, -0.340, -0.072]],
+              w: 0.024, th: 0.012, ax: -0.012, az: 0.005, fq: 3.0, ph: 1.9, mat: femaleHairHighlightMat
+            }
+          ];
+          sideSweptBangs.forEach((b) => addWavyHairRibbon(b.pts, b.w, b.th, b.ax, b.az, b.fq, b.ph, b.mat));
+
+          // 3 dải tóc mỏng bên PHẢI đường ngôi (+X, phía bạn nam): để thoáng nhẹ góc trán trên-phải rồi vén gọn ra sau tai phải, không chạm vai bạn nam
+          const rightPartStrands = [
+            {
+              pts: [surfPt(0.48, 1.02, 0.028), surfPt(0.84, 0.78, 0.030), surfPt(1.18, 0.36, 0.026), surfPt(1.38, -0.10, 0.022), [0.170, -0.245, -0.072]],
+              w: 0.034, th: 0.014, ax: 0.008, az: 0.006, fq: 3.2, ph: 0.6, mat: femaleHairHighlightMat
+            },
+            {
+              pts: [surfPt(0.50, 1.14, 0.028), surfPt(0.92, 0.84, 0.030), surfPt(1.28, 0.32, 0.026), surfPt(1.44, -0.18, 0.022), [0.174, -0.335, -0.092]],
+              w: 0.040, th: 0.016, ax: 0.010, az: 0.008, fq: 3.4, ph: 1.8, mat: femaleHairMat
+            },
+            {
+              pts: [surfPt(0.54, 0.90, 0.024), surfPt(0.98, 0.56, 0.026), surfPt(1.32, 0.08, 0.022), [0.168, -0.215, -0.082]],
+              w: 0.032, th: 0.013, ax: 0.008, az: 0.006, fq: 3.0, ph: 2.7, mat: femaleHairInnerMat
+            }
+          ];
+          rightPartStrands.forEach((r) => addWavyHairRibbon(r.pts, r.w, r.th, r.ax, r.az, r.fq, r.ph, r.mat));
 
           // D. 12 lọn sóng chữ S nhiều tầng so le phía bên TRÁI màn hình (local -X, phía bàn trà)
           // Tỏa đều từ thái dương -> sau tai -> gáy, rủ thẳng xuôi sát sau tay áo phồng trắng rồi xòe sóng 3-4 nhịp rõ rệt (tuyệt đối không tụ đuôi ngựa hay chụm nhọn)
