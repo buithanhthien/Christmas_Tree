@@ -4,7 +4,14 @@ import { createSeededRandom } from '../utils/math.js';
 
 export function buildSofaCouple(ctx, params) {
   const { renderer, createBeveledBox } = ctx;
-  const { sofa, rightSeatCushion, backrest, rightArmrest } = params;
+  const {
+    sofa,
+    rightSeatCushion,
+    backrest,
+    rightArmrest,
+    maleSitLocalX = -0.44,
+    femaleSitLocalX = 0.18
+  } = params;
   let sofaCoupleAnim = [];
   let coupleDynamicMats = null;
 
@@ -615,94 +622,92 @@ export function buildSofaCouple(ctx, params) {
   const treeTargetWorld = new THREE.Vector3(0, CONFIG.treeHeight * 0.45, 0);
   sofaCoupleAnim = [];
 
-  // Hàm dựng 1 nhân vật cao mảnh mượt kiểu Dress To Impress (Nữ = 1.00, Nam = 1.02)
-  const createStylizedPerson = ({ isMale, scale, localX, localZ, bodyYawOffset }) => {
+  // Hàm dựng 1 nhân vật tỷ lệ chibi stylized ~3.0 đầu (đầu to tròn, cổ ngắn, thân gọn, tay chân ngắn mũm mĩm, bốt to bản)
+  const createStylizedPerson = ({ isMale, scale, localX, localZ, bodyYawOffset, seatSinkY = 0.065 }) => {
     const skinMat = isMale ? maleSkinMat : femaleSkinMat;
     const person = new THREE.Group();
-    person.position.set(localX, seatTopY, localZ);
+    person.position.set(localX, seatTopY - seatSinkY, localZ);
     person.scale.setScalar(scale);
 
-    const worldPos = new THREE.Vector3(localX, seatTopY + 1.2, sofa.position.z + localZ);
+    const worldPos = new THREE.Vector3(localX, seatTopY + 0.9, sofa.position.z + localZ);
     const yawToTree = Math.atan2(treeTargetWorld.x - worldPos.x, treeTargetWorld.z - worldPos.z);
     person.rotation.y = Math.PI + bodyYawOffset;
     sofa.add(person);
 
-    // 1) Hông, đùi khít seatTopY, cẳng chân dài mượt & 2 chiếc bốt cổ cao chạm khít floorY = 0
-    const cosYaw = Math.max(0.86, Math.abs(Math.cos(bodyYawOffset)));
-    const distToEdge = Math.max(0.42, ((localZ - seatFrontZ) / cosYaw) / scale);
-    const kneeZ = distToEdge + 0.13;
-    const legSpread = isMale ? 0.125 : 0.088; // Nữ khép chân lịch sự, nam ngồi thoải mái hơn chút
+    // 1) Hông tròn + Đùi ngắn mũm mĩm (+1.65x dày) + Cẳng chân ngắn mũm mĩm (-48% dài) + Bốt chunky chibi lơ lửng ngay trước mặt đệm kem (không xuyên đệm)
+    const kneeZ = isMale ? 0.57 : 0.55; // Vừa vặn ôm qua mép trước đệm (-0.79) để cẳng chân & bốt rủ hoàn toàn bên ngoài mặt trước đệm
+    const legSpread = isMale ? 0.145 : 0.115;
 
     const hipMat = mossClothMat;
     const pelvis = new THREE.Mesh(
-      new THREE.SphereGeometry(isMale ? 0.185 : 0.19, 18, 14),
+      new THREE.SphereGeometry(isMale ? 0.215 : 0.210, 18, 14),
       hipMat
     );
-    pelvis.scale.set(isMale ? 1.15 : 1.18, 0.58, 0.92);
+    pelvis.scale.set(isMale ? 1.18 : 1.20, 0.56, 0.95);
     pelvis.position.set(0, 0.095, -0.02);
     person.add(pelvis);
 
-    // Đùi + đầu gối + bắp chân (Nữ: chân trần hồng ấm; Nam: quần âu xanh rêu xắn gấu trên cổ bốt)
+    // Đùi mũm mĩm (bán kính tăng ~1.65x so với bản mảnh cũ)
     const thighProfile = [
-      new THREE.Vector2(isMale ? 0.095 : 0.088, 0),
-      new THREE.Vector2(isMale ? 0.088 : 0.082, kneeZ * 0.5),
-      new THREE.Vector2(isMale ? 0.072 : 0.064, kneeZ)
+      new THREE.Vector2(isMale ? 0.132 : 0.122, 0),
+      new THREE.Vector2(isMale ? 0.124 : 0.114, kneeZ * 0.5),
+      new THREE.Vector2(isMale ? 0.108 : 0.100, kneeZ)
     ];
     const thighGeo = new THREE.LatheGeometry(thighProfile, 16);
     thighGeo.rotateX(Math.PI / 2);
 
-    const calfH = (seatTopY / scale) - 0.48; // Từ đầu gối xuống lồng vào trong cổ len bốt (y ≈ 0.50)
+    // Cẳng chân ngắn mũm mĩm (calfH = 0.22, rút ngắn ~48% so với cũ)
+    const calfH = 0.22;
     const calfProfile = [
-      new THREE.Vector2(isMale ? 0.064 : 0.056, 0),
-      new THREE.Vector2(isMale ? 0.074 : 0.064, calfH * 0.52),
-      new THREE.Vector2(isMale ? 0.072 : 0.064, calfH)
+      new THREE.Vector2(isMale ? 0.096 : 0.088, 0),
+      new THREE.Vector2(isMale ? 0.106 : 0.096, calfH * 0.52),
+      new THREE.Vector2(isMale ? 0.104 : 0.095, calfH)
     ];
     const calfGeo = new THREE.LatheGeometry(calfProfile, 16);
 
     const legMat = isMale ? mossClothMat : femaleSkinMat;
-    const bootsToAlign = [];
 
     for (const s of [-1, 1]) {
       const lx = s * legSpread;
       const thigh = new THREE.Mesh(thighGeo, legMat);
-      thigh.position.set(lx, 0.092, 0.0);
+      thigh.position.set(lx, 0.095, 0.0);
       person.add(thigh);
 
-      const knee = new THREE.Mesh(new THREE.SphereGeometry(isMale ? 0.074 : 0.066, 16, 12), legMat);
-      knee.position.set(lx, 0.088, kneeZ + 0.005);
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(isMale ? 0.106 : 0.098, 16, 12), legMat);
+      knee.position.set(lx, 0.092, kneeZ + 0.004);
       person.add(knee);
 
       const calf = new THREE.Mesh(calfGeo, legMat);
-      calf.position.set(lx, 0.095 - calfH, kneeZ + 0.015);
-      calf.rotation.x = 0.03;
+      calf.position.set(lx, 0.095 - calfH, kneeZ + 0.012);
+      calf.rotation.x = 0.04;
       person.add(calf);
 
-      // Gấu quần xắn gọn ngay trên cổ len gập (chỉ dành cho Nam)
+      // Gấu quần xắn gọn ngay trên cổ len bốt (chỉ dành cho Nam)
       if (isMale) {
-        const pantCuff = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.015, 8, 16), mossClothMat);
+        const pantCuff = new THREE.Mesh(new THREE.TorusGeometry(0.102, 0.018, 8, 16), mossClothMat);
         pantCuff.rotation.x = Math.PI / 2;
-        pantCuff.position.set(lx, 0.088 - calfH + 0.02, kneeZ + 0.025);
+        pantCuff.position.set(lx, 0.095 - calfH + 0.028, kneeZ + 0.020);
         person.add(pantCuff);
       }
 
-      // Đôi bốt cổ cao giống nhau cho cả hai — outerSideSign = s để ngôi sao luôn ở MẶT NGOÀI mỗi chân
+      // Đôi bốt cổ cao chunky chibi (~1.2x bề ngang ôm khít cổ chân dày mới, đế lơ lửng ngang nửa dưới mặt trước đệm kem)
       const boot = createMossCombatBoot(s);
-      boot.position.set(lx, -seatTopY / scale, kneeZ + 0.085);
-      boot.rotation.y = s * (isMale ? 0.08 : 0.05);
+      boot.scale.set(1.24, 0.84, 1.16);
+      boot.position.set(lx, -0.42, kneeZ + 0.075);
+      boot.rotation.y = s * (isMale ? 0.09 : 0.06);
       person.add(boot);
-      bootsToAlign.push(boot);
     }
 
-    // Chân váy xếp ly xòe xanh rêu đậm cho Nữ — kéo dài gần tới đầu gối (cách gối ~2–3 cm), ôm đùi ngồi không xuyên
+    // Chân váy xếp ly ngắn chibi cho tư thế ngồi (che mượt ~58% đùi trên, khóa clearance cứng >= +0.020 ngoài 2 ống đùi -> 0% da xuyên váy)
     if (!isMale) {
-      const waistBand = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.165, 0.075, 22), mossClothMat);
-      waistBand.scale.set(1.12, 1, 0.88);
-      waistBand.position.set(0, 0.22, -0.02);
+      const waistBand = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.198, 0.068, 24), mossClothMat);
+      waistBand.scale.set(1.14, 1, 0.92);
+      waistBand.position.set(0, 0.205, -0.02);
       person.add(waistBand);
 
       const skirtSegs = 64;
       const skirtRings = 16;
-      const targetFrontZ = Math.max(0.42, kneeZ - 0.075); // Dừng gọn cách đầu gối ~2–3 cm, vẫn lộ gối & cẳng chân trần
+      const targetFrontZ = kneeZ * 0.58; // Che mượt ~58% đùi trên (ngắn chibi, lộ rõ gối & bốt)
       const sPos = [];
       const sIdx = [];
       for (let r = 0; r <= skirtRings; r++) {
@@ -711,23 +716,46 @@ export function buildSofaCouple(ctx, params) {
           const a = (k / skirtSegs) * Math.PI * 2;
           const cosA = Math.cos(a);
           const sinA = Math.sin(a);
-          const frontFactor = Math.max(0, cosA);   // a=0 là hướng +Z (phía trước đùi)
+          const frontFactor = Math.max(0, cosA);
           const sideFactor = Math.abs(sinA);
-          const pleat = Math.sin(a * 20) * 0.017 * Math.pow(v, 0.75);
+          const pleat = Math.sin(a * 20) * 0.014 * Math.pow(v, 0.72);
 
-          // Bề ngang xòe mềm phủ kín 2 hông đùi, phía trước trải dài dọc theo mặt trên đùi gần tới đầu gối
-          const radX = 0.168 + v * (0.125 + 0.035 * frontFactor) + pleat;
-          const frontZ = 0.13 + v * (targetFrontZ - 0.13);
-          const backZ = -0.155 - v * 0.035;
-          const sx = sinA * radX;
-          const sz = (cosA >= 0 ? cosA * frontZ : cosA * (-backZ)) + cosA * pleat * 0.65 - 0.015;
+          // Mở rộng bề ngang ôm trọn 2 đùi chibi dày (đùi ngoài tới |x| ≈ 0.237) và xòe nhẹ kiểu váy xếp ly học sinh
+          const radX = 0.196 + v * (0.145 + 0.025 * frontFactor) + pleat;
+          const frontZ = 0.14 + v * (targetFrontZ - 0.14);
+          const backZ = -0.175 - v * 0.030;
+          let sx = sinA * radX;
+          let sz = (cosA >= 0 ? cosA * frontZ : cosA * (-backZ)) + cosA * pleat * 0.45 - 0.015;
 
-          // Uốn cong ôm mặt trên đùi phía trước (cao hơn mặt đùi ~0.022 tránh xuyên nếp) & rủ nhẹ ở gấu trước; hai bên/sau nằm êm trên mặt đệm
-          const frontCurveY = 0.222 - v * 0.026 - Math.pow(Math.max(0, (v - 0.72) / 0.28), 1.6) * 0.032;
-          const sideBackY = 0.205 - v * 0.182; // v=1 -> y ≈ 0.023 (êm trên seatTopY, không chìm xuyên nệm)
-          const sy = sideBackY + Math.pow(frontFactor, 1.35) * (frontCurveY - sideBackY)
-            + pleat * 0.32 * frontFactor
+          // Đường cong vòm ôm phía trên 2 đùi dày phía trước (cao hơn mặt đùi 0.217), hai bên/sau rủ êm sát đệm
+          const frontCurveY = 0.242 - v * 0.012 - Math.pow(Math.max(0, (v - 0.72) / 0.28), 1.5) * 0.018;
+          const sideBackY = 0.215 - v * 0.175;
+          let sy = sideBackY + Math.pow(frontFactor, 1.15) * (frontCurveY - sideBackY)
+            + pleat * 0.26 * frontFactor
             + sideFactor * 0.008 * v;
+
+          // Khóa clearance cứng >= +0.020 bên ngoài mặt da của CẢ 2 ống đùi trái/phải (x = ±legSpread, y = 0.095)
+          if (sz > -0.06 && sz < kneeZ + 0.05) {
+            const tZ = THREE.MathUtils.clamp(sz / kneeZ, 0, 1);
+            const thighR = THREE.MathUtils.lerp(0.122, 0.100, tZ);
+            const minClearR = thighR + 0.022;
+            for (const s of [-1, 1]) {
+              const cx = s * legSpread;
+              const cy = 0.095;
+              const dx = sx - cx;
+              const dy = sy - cy;
+              const dist = Math.hypot(dx, dy);
+              if (dist < minClearR) {
+                const pushDirX = dist > 1e-4 ? dx / dist : s * 0.35;
+                const pushDirY = dist > 1e-4 ? Math.max(0.25, dy / dist) : 1.0;
+                const pLen = Math.hypot(pushDirX, pushDirY) || 1;
+                sx = cx + (pushDirX / pLen) * minClearR;
+                sy = cy + (pushDirY / pLen) * minClearR;
+              }
+            }
+          }
+          // Giữ mép dưới váy không chìm xuyên mặt đệm sofa
+          sy = Math.max(0.026, sy);
           sPos.push(sx, sy, sz);
         }
       }
@@ -744,158 +772,188 @@ export function buildSofaCouple(ctx, params) {
       skirtGeo.computeVertexNormals();
       person.add(new THREE.Mesh(skirtGeo, mossClothMat));
 
-      // Lớp lót xanh rêu cực sẫm thu gọn lọt hẳn sâu bên trong lòng váy (TUYỆT ĐỐI không thò khối đen ra dưới gấu váy)
       const skirtLiningMat = new THREE.MeshStandardMaterial({
         color: '#112616',
         roughness: 0.94,
         metalness: 0,
         side: THREE.DoubleSide
       });
-      const liningGeo = new THREE.CylinderGeometry(0.135, 0.175, 0.085, 20, 1, false);
-      liningGeo.scale(0.95, 1.0, 1.05);
+      const liningGeo = new THREE.CylinderGeometry(0.155, 0.195, 0.065, 20, 1, false);
+      liningGeo.scale(0.96, 1.0, 1.02);
       const liningMesh = new THREE.Mesh(liningGeo, skirtLiningMat);
-      liningMesh.position.set(0, 0.145, 0.045);
+      liningMesh.position.set(0, 0.145, 0.035);
       person.add(liningMesh);
     } else {
       // Thắt lưng đen mờ gọn cho quần âu Nam
-      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.195, 0.052, 22), soleBlackMat);
-      belt.scale.set(1.16, 1, 0.84);
-      belt.position.set(0, 0.205, -0.02);
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.215, 0.050, 22), soleBlackMat);
+      belt.scale.set(1.16, 1, 0.86);
+      belt.position.set(0, 0.185, -0.02);
       person.add(belt);
-      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.044, 0.016), eyeletMetalMat);
-      buckle.position.set(0, 0.205, 0.15);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.060, 0.044, 0.016), eyeletMetalMat);
+      buckle.position.set(0, 0.185, 0.172);
       person.add(buckle);
     }
 
-    // 2) Thân trên (upperBodyPivot dùng cho nhịp thở nhẹ, tỷ lệ cao mảnh mượt)
+    // 2) Thân trên chibi gọn đầy đặn (rút ngắn ~33% so với cũ, torsoH = 0.48 nữ / 0.51 nam)
     const upperBody = new THREE.Group();
-    upperBody.position.set(0, 0.20, -0.02);
+    upperBody.position.set(0, 0.17, -0.02);
     person.add(upperBody);
 
     if (!isMale) {
-      // Thân nữ đồng hồ cát mảnh mượt + áo trắng ôm eo (khối ngực liền khối mượt mà)
+      // Thân nữ chibi gọn bầu mềm + áo trắng ôm eo
       const fTorsoProf = [
-        new THREE.Vector2(0.145, 0.0),
-        new THREE.Vector2(0.120, 0.16), // eo thon
-        new THREE.Vector2(0.164, 0.36),
-        new THREE.Vector2(0.184, 0.49), // đường ngực mềm liền khối
-        new THREE.Vector2(0.158, 0.64),
-        new THREE.Vector2(0.068, 0.72)  // cổ áo
+        new THREE.Vector2(0.162, 0.0),
+        new THREE.Vector2(0.148, 0.12),
+        new THREE.Vector2(0.186, 0.25),
+        new THREE.Vector2(0.202, 0.34),
+        new THREE.Vector2(0.174, 0.43),
+        new THREE.Vector2(0.086, 0.48)  // cổ áo (torsoH = 0.48)
       ];
       const fTorso = new THREE.Mesh(new THREE.LatheGeometry(fTorsoProf, 24), warmWhiteMat);
-      fTorso.scale.set(1.10, 1.0, 0.88);
+      fTorso.scale.set(1.12, 1.0, 0.92);
       upperBody.add(fTorso);
 
-      // Nơ ruy-băng 3D ĐẶC KHỐI màu #722F37 (BOW_WINE) ngay dưới cổ áo (bỏ hoàn toàn kiểu vòng rỗng gọng kính)
+      // Nơ ruy-băng 3D ĐẶC KHỐI màu #722F37 bám sát cổ áo mới
       const bowGroup = new THREE.Group();
-      bowGroup.position.set(0, 0.692, 0.098);
+      bowGroup.position.set(0, 0.466, 0.118);
       for (const s of [-1, 1]) {
-        // 2 cánh nơ đặc phồng mềm chụm khít vào nút thắt
-        const wing = new THREE.Mesh(new THREE.SphereGeometry(0.046, 14, 10), bowWineMat);
-        wing.scale.set(1.28, 0.72, 0.36);
-        wing.position.set(s * 0.052, 0.004, 0.004);
+        const wing = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 10), bowWineMat);
+        wing.scale.set(1.28, 0.72, 0.38);
+        wing.position.set(s * 0.054, 0.004, 0.004);
         wing.rotation.z = s * 0.16;
         wing.rotation.y = -s * 0.14;
         bowGroup.add(wing);
-        // Đuôi ruy-băng đặc ngắn rủ mềm ôm sát trước cổ áo
-        const tail = new THREE.Mesh(createBeveledBox(0.028, 0.080, 0.010, 0.004), bowWineMat);
-        tail.position.set(s * 0.026, -0.048, 0.005);
+        const tail = new THREE.Mesh(createBeveledBox(0.028, 0.070, 0.010, 0.004), bowWineMat);
+        tail.position.set(s * 0.026, -0.042, 0.005);
         tail.rotation.z = s * 0.24;
         bowGroup.add(tail);
       }
-      // Nút thắt giữa đặc
-      const bowKnot = new THREE.Mesh(createBeveledBox(0.032, 0.028, 0.024, 0.008), bowWineMat);
+      const bowKnot = new THREE.Mesh(createBeveledBox(0.034, 0.028, 0.024, 0.008), bowWineMat);
       bowKnot.position.set(0, 0.002, 0.012);
       bowGroup.add(bowKnot);
       upperBody.add(bowGroup);
 
-      // Họa tiết nơ mini sắc nét màu #722F37 ngay giữa ngực áo trắng (đọc rõ dáng nơ thay vì chấm nhỏ)
+      // Họa tiết nơ hình trái tim 3D màu đỏ đô #722F37 giữa ngực áo trắng (to hơn bản cũ +4%: ~0.099 × 0.057 × 0.015, giữ nguyên nơ cổ lớn)
       const chestEmb = new THREE.Group();
-      chestEmb.position.set(0, 0.555, 0.148);
+      chestEmb.position.set(0, 0.368, 0.194);
+      chestEmb.rotation.x = -0.10;
+      const heartScale = 1.04; // To hơn đúng +4% so với họa tiết ngực cũ
+
+      // 2 cánh nơ đối xứng mang dáng cánh trái tim mềm (ExtrudeGeometry có bevel tròn)
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(0.004, 0.002);
+      wingShape.bezierCurveTo(0.014, 0.025, 0.046, 0.027, 0.047, 0.004);
+      wingShape.bezierCurveTo(0.048, -0.016, 0.024, -0.021, 0.004, -0.005);
+      wingShape.closePath();
+      const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+        depth: 0.007,
+        bevelEnabled: true,
+        bevelThickness: 0.0035,
+        bevelSize: 0.0028,
+        bevelSegments: 4,
+        curveSegments: 16
+      });
+      wingGeo.center();
       for (const s of [-1, 1]) {
-        const eWing = new THREE.Mesh(new THREE.SphereGeometry(0.020, 10, 8), bowWineMat);
-        eWing.scale.set(1.32, 0.72, 0.32);
-        eWing.position.set(s * 0.021, 0, 0);
-        eWing.rotation.z = s * 0.14;
-        chestEmb.add(eWing);
-        const eTail = new THREE.Mesh(createBeveledBox(0.011, 0.028, 0.006, 0.002), bowWineMat);
-        eTail.position.set(s * 0.011, -0.018, 0);
-        eTail.rotation.z = s * 0.26;
-        chestEmb.add(eTail);
+        const hWing = new THREE.Mesh(wingGeo, bowWineMat);
+        hWing.scale.set(s * heartScale, heartScale, heartScale);
+        hWing.position.set(s * 0.026 * heartScale, 0.003 * heartScale, 0);
+        hWing.rotation.z = s * 0.10;
+        hWing.rotation.y = -s * 0.14;
+        chestEmb.add(hWing);
       }
-      const eMid = new THREE.Mesh(createBeveledBox(0.014, 0.014, 0.010, 0.004), bowWineMat);
-      eMid.position.z = 0.003;
-      chestEmb.add(eMid);
+
+      // Nút thắt chính giữa hình trái tim 3D phồng mịn nổi rõ trên 2 cánh nơ
+      const heartKnotShape = new THREE.Shape();
+      heartKnotShape.moveTo(0, -0.014);
+      heartKnotShape.bezierCurveTo(0.016, -0.004, 0.018, 0.013, 0.009, 0.016);
+      heartKnotShape.bezierCurveTo(0.003, 0.018, 0, 0.012, 0, 0.008);
+      heartKnotShape.bezierCurveTo(0, 0.012, -0.003, 0.018, -0.009, 0.016);
+      heartKnotShape.bezierCurveTo(-0.018, 0.013, -0.016, -0.004, 0, -0.014);
+      const heartKnotGeo = new THREE.ExtrudeGeometry(heartKnotShape, {
+        depth: 0.008,
+        bevelEnabled: true,
+        bevelThickness: 0.0038,
+        bevelSize: 0.0025,
+        bevelSegments: 4,
+        curveSegments: 16
+      });
+      heartKnotGeo.center();
+      const heartKnot = new THREE.Mesh(heartKnotGeo, bowWineMat);
+      heartKnot.scale.setScalar(heartScale);
+      heartKnot.position.set(0, 0.002 * heartScale, 0.004);
+      chestEmb.add(heartKnot);
+
+      // 2 đuôi ruy-băng nhỏ gọn rủ mềm dưới nút tim để giữ rõ dáng nơ
+      for (const s of [-1, 1]) {
+        const hTail = new THREE.Mesh(createBeveledBox(0.011 * heartScale, 0.024 * heartScale, 0.006, 0.002), bowWineMat);
+        hTail.position.set(s * 0.011 * heartScale, -0.016 * heartScale, -0.001);
+        hTail.rotation.z = s * 0.24;
+        chestEmb.add(hTail);
+      }
       upperBody.add(chestEmb);
     } else {
-      // Thân nam hình chữ V cơ bắp, vai rộng, ngực săn đầy + áo sơ mi/polo trắng cổ bẻ
+      // Thân nam chibi gọn đầy đặn (torsoH = 0.51, vai rộng mềm dễ thương)
       const mTorsoProf = [
-        new THREE.Vector2(0.168, 0.0),
-        new THREE.Vector2(0.162, 0.18),
-        new THREE.Vector2(0.205, 0.42),
-        new THREE.Vector2(0.232, 0.62), // vai rộng chữ V
-        new THREE.Vector2(0.195, 0.72),
-        new THREE.Vector2(0.082, 0.76)
+        new THREE.Vector2(0.182, 0.0),
+        new THREE.Vector2(0.180, 0.12),
+        new THREE.Vector2(0.222, 0.28),
+        new THREE.Vector2(0.244, 0.41),
+        new THREE.Vector2(0.208, 0.48),
+        new THREE.Vector2(0.098, 0.51)
       ];
       const mTorso = new THREE.Mesh(new THREE.LatheGeometry(mTorsoProf, 24), warmWhiteMat);
-      mTorso.scale.set(1.18, 1.0, 0.76);
+      mTorso.scale.set(1.18, 1.0, 0.84);
       upperBody.add(mTorso);
 
-      // Cổ áo bẻ + nẹp nút nhỏ (khối ngực săn chắc liền mượt trong thân chữ V)
+      // Cổ áo bẻ + nẹp nút gọn trên thân mới
       for (const s of [-1, 1]) {
-        const collarFlap = new THREE.Mesh(createBeveledBox(0.075, 0.055, 0.016, 0.005), warmWhiteMat);
-        collarFlap.position.set(s * 0.052, 0.735, 0.098);
+        const collarFlap = new THREE.Mesh(createBeveledBox(0.072, 0.045, 0.015, 0.005), warmWhiteMat);
+        collarFlap.position.set(s * 0.054, 0.494, 0.112);
         collarFlap.rotation.z = s * 0.34;
         collarFlap.rotation.x = -0.18;
         upperBody.add(collarFlap);
       }
-      const placket = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.20, 0.012), warmWhiteMat);
-      placket.position.set(0, 0.60, 0.162);
+      const placket = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.14, 0.012), warmWhiteMat);
+      placket.position.set(0, 0.40, 0.194);
       upperBody.add(placket);
 
-      // Khăn len quàng cổ mùa đông màu đỏ đô #722F37 (1 vòng gọn sát cổ + nút vắt + 2 vạt ngắn bo phẳng không tua rua)
-      // (Đã gỡ bỏ hoàn toàn nơ cổ cũ và họa tiết ngực áo nam)
+      // Khăn len quàng cổ mùa đông màu đỏ đô #722F37 căn khớp hoàn toàn theo thân áo ngắn chibi mới
       const scarfGroup = new THREE.Group();
 
-      // Hàm nội suy mặt trước thân áo nam mTorso (+Z) để 2 vạt khăn uốn ôm ngực, không bị áo đâm xuyên hay Z-fighting
       const evalMaleChestFrontZ = (yVal, xVal = 0) => {
-        const yClamped = THREE.MathUtils.clamp(yVal, 0.18, 0.76);
-        let r = 0.205;
-        if (yClamped <= 0.42) {
-          r = THREE.MathUtils.lerp(0.162, 0.205, (yClamped - 0.18) / (0.42 - 0.18));
-        } else if (yClamped <= 0.62) {
-          r = THREE.MathUtils.lerp(0.205, 0.232, (yClamped - 0.42) / (0.62 - 0.42));
-        } else if (yClamped <= 0.72) {
-          r = THREE.MathUtils.lerp(0.232, 0.195, (yClamped - 0.62) / (0.72 - 0.62));
+        const yClamped = THREE.MathUtils.clamp(yVal, 0.12, 0.51);
+        let r = 0.222;
+        if (yClamped <= 0.28) {
+          r = THREE.MathUtils.lerp(0.180, 0.222, (yClamped - 0.12) / (0.28 - 0.12));
+        } else if (yClamped <= 0.41) {
+          r = THREE.MathUtils.lerp(0.222, 0.244, (yClamped - 0.28) / (0.41 - 0.28));
+        } else if (yClamped <= 0.48) {
+          r = THREE.MathUtils.lerp(0.244, 0.208, (yClamped - 0.41) / (0.48 - 0.41));
         } else {
-          r = THREE.MathUtils.lerp(0.195, 0.082, (yClamped - 0.72) / (0.76 - 0.72));
+          r = THREE.MathUtils.lerp(0.208, 0.098, (yClamped - 0.48) / (0.51 - 0.48));
         }
         const rx = r * 1.18;
-        const rz = r * 0.76;
+        const rz = r * 0.84;
         const nx = THREE.MathUtils.clamp(xVal / Math.max(rx, 0.001), -0.92, 0.92);
         const torsoZ = rz * Math.sqrt(Math.max(0.05, 1 - nx * nx));
-        // Tính cả độ nhô nhẹ của nẹp nút áo (placket ở |x| <= 0.022, y ∈ [0.50, 0.70], mặt trước z ≈ 0.168)
-        const placketZ = (yClamped >= 0.49 && yClamped <= 0.71 && Math.abs(xVal) < 0.026) ? 0.169 : 0;
+        const placketZ = (yClamped >= 0.32 && yClamped <= 0.48 && Math.abs(xVal) < 0.026) ? 0.201 : 0;
         return Math.max(torsoZ, placketZ);
       };
 
-      // A. Vòng khăn quấn cổ 1 vòng dày dặn, hơi bất đối xứng tự nhiên, ôm kín viền cổ áo và thấp gọn dưới cằm
       const buildNeckWrapRing = (yBase, rx, rz, radW, radH, foldAmp, segU = 44, segV = 16) => {
         const pos = [];
         const uvs = [];
         const idx = [];
         for (let iu = 0; iu <= segU; iu++) {
           const tu = iu / segU;
-          const theta = tu * Math.PI * 2; // 0 = trước ngực (+Z), PI = sau gáy (-Z)
+          const theta = tu * Math.PI * 2;
           const sinT = Math.sin(theta);
           const cosT = Math.cos(theta);
-          // Bất đối xứng mềm tự nhiên: phía trước hơi trũng xuống hõm cổ, phía sau ôm cao hơn chút
-          const organicY = yBase - 0.008 * cosT + 0.003 * Math.sin(theta * 2.0 + 0.6);
+          const organicY = yBase - 0.007 * cosT + 0.003 * Math.sin(theta * 2.0 + 0.6);
           const organicR = 1.0 + foldAmp * Math.sin(theta * 3.0 - 0.4) + (foldAmp * 0.6) * Math.cos(theta * 5.0);
           const cx = sinT * rx * organicR;
           const cz = 0.012 + cosT * rz * organicR;
-
-          // Vector hướng tâm ngang (ra ngoài vòng cổ)
           const outX = sinT;
           const outZ = cosT;
 
@@ -904,7 +962,6 @@ export function buildSofaCouple(ctx, params) {
             const phi = tv * Math.PI * 2;
             const cosP = Math.cos(phi);
             const sinP = Math.sin(phi);
-            // Nếp gấp vải len mềm nhẹ quanh thân vòng
             const crease = 1.0 + 0.06 * Math.sin(theta * 4.0 + phi * 2.0);
             const px = cx + outX * (cosP * radW * crease);
             const py = organicY + sinP * radH * crease;
@@ -931,25 +988,20 @@ export function buildSofaCouple(ctx, params) {
         return new THREE.Mesh(geo, maleScarfMat);
       };
 
-      // Lớp vòng chính ôm kín viền cổ áo trắng (phủ trọn 2 ve cổ áo, mép trên y ≈ 0.778 vẫn thấp gọn dưới cằm)
-      const mainWrap = buildNeckWrapRing(0.746, 0.112, 0.104, 0.036, 0.035, 0.026);
+      const mainWrap = buildNeckWrapRing(0.502, 0.124, 0.114, 0.036, 0.033, 0.026);
       scarfGroup.add(mainWrap);
-
-      // Lớp gập chồng nhẹ phía trước-dưới tạo độ dày & nếp vải tự nhiên (không giống vòng cao su trơn)
-      const lowerFold = buildNeckWrapRing(0.720, 0.122, 0.114, 0.028, 0.025, 0.034, 40, 12);
+      const lowerFold = buildNeckWrapRing(0.478, 0.134, 0.124, 0.028, 0.024, 0.034, 40, 12);
       lowerFold.rotation.z = -0.04;
       scarfGroup.add(lowerFold);
 
-      // B. Nút gài / điểm vắt chéo êm ái ở hõm cổ nối liền vòng cổ với 2 vạt rủ
       const knotGeo = new THREE.SphereGeometry(0.046, 18, 14);
       const scarfKnot = new THREE.Mesh(knotGeo, maleScarfMat);
-      scarfKnot.scale.set(1.26, 0.86, 0.66);
-      scarfKnot.position.set(0.004, 0.714, 0.138);
+      scarfKnot.scale.set(1.26, 0.84, 0.66);
+      scarfKnot.position.set(0.004, 0.472, 0.156);
       scarfKnot.rotation.z = -0.08;
       scarfKnot.rotation.x = 0.18;
       scarfGroup.add(scarfKnot);
 
-      // C. Hai vạt khăn ngắn rủ trước ngực (uốn theo ngực áo, đầu bo phẳng gọn, TUYỆT ĐỐI không tua rua)
       const buildCurvedScarfTail = ({
         width,
         length,
@@ -961,25 +1013,19 @@ export function buildSofaCouple(ctx, params) {
         waveAmp
       }) => {
         const segY = 14;
-        const segW = 8;
-        // Tạo tiết diện bo tròn mượt (oval dẹt bo cạnh) chạy dọc từ topY xuống topY - length
-        const ringPts = 14; // số điểm quanh chu vi tiết diện dẹt
+        const ringPts = 14;
         const pos = [];
         const uvs = [];
         const idx = [];
 
         const evalTailPoint = (ty, uNorm) => {
-          // ty: 0 (đỉnh nối nút vắt) -> 1 (đầu vạt bo phẳng)
           const y = topY - ty * length;
-          // Đường cong rủ nhẹ sang bên (hơi xòe chữ V rất hẹp tự nhiên)
           const easeX = ty * ty * 0.35 + ty * 0.65;
           const cx = THREE.MathUtils.lerp(topX, bottomX, easeX) + Math.sin(ty * Math.PI) * waveAmp;
-          // Độ rộng vạt giữ đều gọn, chỉ thu bo cực nhẹ ở sát đầu vạt (ty > 0.92) để tạo góc bo phẳng
           const endRound = ty > 0.92 ? Math.sqrt(Math.max(0.18, 1 - Math.pow((ty - 0.92) / 0.085, 2))) : 1.0;
           const halfW = width * 0.5 * (0.94 + 0.06 * ty) * endRound;
           const x = cx + uNorm * halfW;
           const chestZ = evalMaleChestFrontZ(y, x);
-          // Vạt ôm sát độ cong ngực áo + khoảng hở an toàn zClearance
           const backZ = chestZ + zClearance + Math.sin(ty * Math.PI) * 0.003;
           const endThick = ty > 0.94 ? THREE.MathUtils.lerp(1.0, 0.55, (ty - 0.94) / 0.06) : 1.0;
           return { x, y, backZ, thick: thickness * endThick };
@@ -990,13 +1036,10 @@ export function buildSofaCouple(ctx, params) {
           for (let ir = 0; ir <= ringPts; ir++) {
             const tr = ir / ringPts;
             const ang = tr * Math.PI * 2;
-            const uNorm = Math.cos(ang); // -1 .. +1 theo bề ngang vạt
-            const vDepth = Math.sin(ang); // -1 (mặt sau) .. +1 (mặt trước)
-            // Dạng superellipse dẹt để mặt trước/sau phẳng mềm như vải len và hai mép bo tròn
-            const sgnU = Math.sign(uNorm);
-            const flatU = sgnU * Math.pow(Math.abs(uNorm), 0.72);
-            const sgnV = Math.sign(vDepth);
-            const flatV = sgnV * Math.pow(Math.abs(vDepth), 0.68);
+            const uNorm = Math.cos(ang);
+            const vDepth = Math.sin(ang);
+            const flatU = Math.sign(uNorm) * Math.pow(Math.abs(uNorm), 0.72);
+            const flatV = Math.sign(vDepth) * Math.pow(Math.abs(vDepth), 0.68);
             const pt = evalTailPoint(ty, flatU);
             const z = pt.backZ + (flatV * 0.5 + 0.5) * pt.thick;
             pos.push(pt.x, pt.y, z);
@@ -1015,7 +1058,6 @@ export function buildSofaCouple(ctx, params) {
           }
         }
 
-        // Đóng kín đầu dưới bo phẳng (không hở lỗ đáy)
         const bottomStart = segY * stride;
         const bottomCenterIdx = pos.length / 3;
         const bc = evalTailPoint(1.0, 0);
@@ -1034,7 +1076,6 @@ export function buildSofaCouple(ctx, params) {
         const tailGroup = new THREE.Group();
         tailGroup.add(new THREE.Mesh(geo, maleScarfMat));
 
-        // Gờ viền gập phẳng rất mảnh ở sát đầu vạt (tạo cảm giác mép dệt len hoàn thiện, KHÔNG tua rua)
         const hemY = topY - length + 0.011;
         const hemCenter = evalTailPoint(0.95, 0);
         const hemWeld = new THREE.Mesh(
@@ -1048,28 +1089,27 @@ export function buildSofaCouple(ctx, params) {
         return tailGroup;
       };
 
-      // Vạt dưới (ngắn hơn ~20%, rủ hơi lệch sang phải người xem / -X local, dừng khoảng 1/4 trên ngực áo)
+      // 2 vạt khăn ngắn gọn theo thân áo chibi (chừa thoáng thân áo trắng phía dưới, không chạm thắt lưng)
       const underTail = buildCurvedScarfTail({
-        width: 0.066,
-        length: 0.205,
+        width: 0.068,
+        length: 0.145,
         thickness: 0.014,
-        topY: 0.714,
+        topY: 0.474,
         topX: -0.012,
         bottomX: -0.044,
-        zClearance: 0.010,
+        zClearance: 0.011,
         waveAmp: -0.003
       });
       scarfGroup.add(underTail);
 
-      // Vạt trên (dài hơn vạt kia ~22%, xếp chồng nhẹ ở cổ rồi rủ gọn xuống ~1/3 trên ngực áo)
       const frontTail = buildCurvedScarfTail({
-        width: 0.070,
-        length: 0.252,
+        width: 0.072,
+        length: 0.180,
         thickness: 0.015,
-        topY: 0.718,
+        topY: 0.478,
         topX: 0.014,
         bottomX: 0.038,
-        zClearance: 0.022,
+        zClearance: 0.023,
         waveAmp: 0.004
       });
       scarfGroup.add(frontTail);
@@ -1077,20 +1117,26 @@ export function buildSofaCouple(ctx, params) {
       upperBody.add(scarfGroup);
     }
 
-    // 3) Cổ thon & Đầu oval mượt + 2 mí mắt chớp độc lập
-    const neckLen = isMale ? 0.145 : 0.165;
+    // 3) Cổ ngắn mập (-45% dài, +1.3x dày) & Đầu to tròn chibi (~1.26x so với thân mới)
+    const neckLen = isMale ? 0.084 : 0.088;
     const neck = new THREE.Mesh(
-      new THREE.CylinderGeometry(isMale ? 0.064 : 0.048, isMale ? 0.072 : 0.054, neckLen, 16),
+      new THREE.CylinderGeometry(isMale ? 0.080 : 0.064, isMale ? 0.088 : 0.072, neckLen, 16),
       skinMat
     );
-    neck.position.set(0, (isMale ? 0.76 : 0.71) + neckLen * 0.42, 0.01);
+    neck.position.set(0, (isMale ? 0.51 : 0.48) + neckLen * 0.36, 0.01);
     upperBody.add(neck);
 
     const headGroup = new THREE.Group();
-    headGroup.position.set(0, (isMale ? 0.99 : 0.942), 0.018);
-    const relHeadYaw = THREE.MathUtils.clamp(yawToTree - person.rotation.y, -0.36, 0.36);
+    headGroup.position.set(0, (isMale ? 0.728 : 0.678), 0.018);
+    // Phóng to đầu bầu bĩnh chibi (toàn bộ tóc, faceDecalMesh đi kèm con của headGroup nên tự khớp 100%)
+    if (isMale) {
+      headGroup.scale.set(1.30, 1.14, 1.24);
+    } else {
+      headGroup.scale.set(1.28, 1.18, 1.24);
+    }
+    const relHeadYaw = THREE.MathUtils.clamp(yawToTree - person.rotation.y, -0.30, 0.30);
     headGroup.rotation.y = relHeadYaw;
-    headGroup.rotation.x = -0.05;
+    headGroup.rotation.x = -0.04;
     upperBody.add(headGroup);
 
     // Đầu mượt (Nữ: thu thon ~12% chiều ngang, bầu má dịu thu về cằm bo tròn + faceDecalMesh giữ nguyên Base64 320:180; Nam: giữ nguyên 100%)
@@ -1524,33 +1570,34 @@ export function buildSofaCouple(ctx, params) {
       });
     }
 
-    // 5) Cánh tay mượt & Tư thế ấm áp (Nữ: tay phồng trắng ôm ly ca cao đỏ đất; Nam: tay ngắn cơ bắp, tay không)
+    // 5) Cánh tay ngắn mũm mĩm mượt mà (KHÔNG khớp bi rời rạc; Nữ ôm ly ca cao trước ngực; Nam đặt tay phải mềm lên đùi/gối)
     let mugSteamRef = null;
     if (!isMale) {
       for (const s of [-1, 1]) {
-        // Tay áo phồng tròn trắng mềm ở vai
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 12), warmWhiteMat);
-        puff.scale.set(0.95, 1.08, 0.96);
-        puff.position.set(s * 0.215, 0.56, 0.015);
+        // Tay áo phồng tròn trắng mềm ở vai chibi
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.106, 16, 12), warmWhiteMat);
+        puff.scale.set(0.96, 1.06, 0.98);
+        puff.position.set(s * 0.232, 0.385, 0.015);
         upperBody.add(puff);
 
-        // Bắp tay & cẳng tay mảnh mượt đưa ra trước ôm ly ca cao
+        // Cánh tay ngắn mũm mĩm (+52% bán kính, -32% dài) đưa ra ôm ly ca cao gần ngực
         const armCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(s * 0.225, 0.50, 0.02),
-          new THREE.Vector3(s * 0.235, 0.32, 0.10),
-          new THREE.Vector3(s * 0.155, 0.25, 0.26),
-          new THREE.Vector3(s * 0.085, 0.285, 0.34)
+          new THREE.Vector3(s * 0.232, 0.34, 0.025),
+          new THREE.Vector3(s * 0.220, 0.225, 0.11),
+          new THREE.Vector3(s * 0.142, 0.188, 0.22),
+          new THREE.Vector3(s * 0.082, 0.208, 0.275)
         ]);
-        upperBody.add(new THREE.Mesh(new THREE.TubeGeometry(armCurve, 18, 0.042, 10, false), skinMat));
-        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), skinMat);
-        hand.scale.set(0.90, 0.92, 1.12);
-        hand.position.set(s * 0.075, 0.29, 0.345);
+        upperBody.add(new THREE.Mesh(new THREE.TubeGeometry(armCurve, 18, 0.062, 12, false), skinMat));
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), skinMat);
+        hand.scale.set(0.94, 0.94, 1.08);
+        hand.position.set(s * 0.076, 0.210, 0.285);
         upperBody.add(hand);
       }
 
       // Ly gốm đỏ đất ca cao nóng (#8c4c3f) + marshmallow + hơi nước cục bộ siêu mờ
       const mugGroup = new THREE.Group();
-      mugGroup.position.set(0, 0.295, 0.355);
+      mugGroup.position.set(0, 0.218, 0.298);
+      mugGroup.scale.setScalar(1.06);
       upperBody.add(mugGroup);
       const wifeMugMat = new THREE.MeshStandardMaterial({
         color: '#8c4c3f',
@@ -1596,54 +1643,50 @@ export function buildSofaCouple(ctx, params) {
       }
       mugSteamRef = wifeSteam;
     } else {
-      // Nam: tay áo ngắn ôm bắp tay cơ bắp, KHÔNG cầm ly (ly xanh để trên bàn trà)
-      // Tay phải (local +X, phía tay vịn phải): vai tròn liền mạch + tay áo ngắn ôm bắp tay cơ bắp
-      const rShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 10), warmWhiteMat);
-      rShoulder.position.set(0.255, 0.635, 0.01);
+      // Nam: tay áo ngắn mũm mĩm + cánh tay bo nối mượt (KHÔNG còn khớp bi khuỷu tay lồi cứng)
+      // Tay phải (local +X, phía bên phải màn hình): gập khuỷu mềm mại nghỉ tự nhiên lên đùi/đầu gối
+      const rShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.094, 14, 10), warmWhiteMat);
+      rShoulder.position.set(0.258, 0.42, 0.015);
       upperBody.add(rShoulder);
-      const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.068, 0.20, 14), warmWhiteMat);
-      rSleeve.position.set(0.285, 0.555, 0.02);
-      rSleeve.rotation.z = 0.24;
-      rSleeve.rotation.x = -0.22;
+      const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.090, 0.082, 0.155, 14), warmWhiteMat);
+      rSleeve.position.set(0.285, 0.355, 0.032);
+      rSleeve.rotation.z = 0.28;
+      rSleeve.rotation.x = -0.28;
       upperBody.add(rSleeve);
-      const rBicep = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), skinMat);
-      rBicep.scale.set(0.95, 1.35, 0.95);
-      rBicep.position.set(0.305, 0.44, 0.065);
-      upperBody.add(rBicep);
-      const rForeCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.305, 0.42, 0.07),
-        new THREE.Vector3(0.285, 0.24, 0.17),
-        new THREE.Vector3(0.225, 0.08, 0.30)
+      const rArmCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.285, 0.34, 0.045),
+        new THREE.Vector3(0.305, 0.21, 0.115),
+        new THREE.Vector3(0.245, 0.09, 0.235),
+        new THREE.Vector3(0.168, 0.038, 0.315)
       ]);
-      upperBody.add(new THREE.Mesh(new THREE.TubeGeometry(rForeCurve, 14, 0.052, 10, false), skinMat));
-      const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.054, 10, 8), skinMat);
-      rHand.position.set(0.215, 0.065, 0.32);
+      upperBody.add(new THREE.Mesh(new THREE.TubeGeometry(rArmCurve, 18, 0.068, 12, false), skinMat));
+      const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), skinMat);
+      rHand.scale.set(0.95, 0.85, 1.08);
+      rHand.position.set(0.162, 0.032, 0.325);
       upperBody.add(rHand);
 
-      // Tay trái (local -X, về phía vợ): vòng nhẹ phía sau/gần vai vợ (giữ clearance không xuyên tóc/tay phồng vợ)
-      const lSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.068, 0.20, 14), warmWhiteMat);
-      lSleeve.position.set(-0.285, 0.59, -0.04);
+      // Tay trái (local -X, về phía vợ): vòng nhẹ phía sau vai vợ (êm ái, không xuyên tóc/tay phồng)
+      const lShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.090, 14, 10), warmWhiteMat);
+      lShoulder.position.set(-0.255, 0.415, -0.01);
+      upperBody.add(lShoulder);
+      const lSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.078, 0.15, 14), warmWhiteMat);
+      lSleeve.position.set(-0.285, 0.39, -0.045);
       lSleeve.rotation.z = -0.78;
       lSleeve.rotation.x = 0.16;
       upperBody.add(lSleeve);
       const lArmCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.34, 0.58, -0.06),
-        new THREE.Vector3(-0.48, 0.59, -0.14),
-        new THREE.Vector3(-0.62, 0.58, -0.17)
+        new THREE.Vector3(-0.30, 0.385, -0.06),
+        new THREE.Vector3(-0.44, 0.375, -0.13),
+        new THREE.Vector3(-0.56, 0.360, -0.15)
       ]);
-      upperBody.add(new THREE.Mesh(new THREE.TubeGeometry(lArmCurve, 14, 0.052, 10, false), skinMat));
-      const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.050, 10, 8), skinMat);
-      lHand.position.set(-0.64, 0.575, -0.165);
+      upperBody.add(new THREE.Mesh(new THREE.TubeGeometry(lArmCurve, 14, 0.064, 12, false), skinMat));
+      const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.060, 10, 8), skinMat);
+      lHand.position.set(-0.575, 0.355, -0.15);
       upperBody.add(lHand);
     }
 
-    // Căn chỉnh chính xác đáy đế răng cưa của cả 2 chiếc bốt chạm khít floorY = 0 (không lơ lửng, không lún sàn)
-    sofa.updateMatrixWorld(true);
-    bootsToAlign.forEach((b) => {
-      b.updateMatrixWorld(true);
-      const bBox = new THREE.Box3().setFromObject(b);
-      b.position.y += (0.002 - bBox.min.y) / scale;
-    });
+    // Ngả nhẹ thân trên thoải mái vào vết lõm tựa lưng Cloud Sofa (giữ thẳng tự nhiên, không nghiêng chéo cứng)
+    upperBody.rotation.x = -0.07;
 
     sofaCoupleAnim.push({
       upperBody,
@@ -1659,21 +1702,24 @@ export function buildSofaCouple(ctx, params) {
     });
   };
 
-  // Đặt sát nhau bên phải ghế sofa tỷ lệ người thật (Chồng sát trong tay vịn phải, Vợ sát bên trái chồng chớm nhẹ rìa ô giữa)
-  const seatSitZ = Math.min(backrestFrontZ - 0.36, -0.26);
+  // Tỷ lệ chibi ~3.0 đầu, mông đặt êm trong lòng đệm và đầu gối vừa ôm qua mép trước đệm kem để bốt chunky lơ lửng sạch đẹp không xuyên đệm
+  const coupleUniformScale = 0.86;
+  const seatSitZ = -0.34;
   createStylizedPerson({
     isMale: false,
-    scale: 1.00,
-    localX: -1.10,
+    scale: coupleUniformScale,
+    localX: femaleSitLocalX,
     localZ: seatSitZ,
-    bodyYawOffset: -0.09
+    bodyYawOffset: -0.04,
+    seatSinkY: 0.064
   });
   createStylizedPerson({
     isMale: true,
-    scale: 1.02, // Nam cao hơn nữ đúng 2%
-    localX: Math.max(rightArmInnerX + 0.42, -1.78),
-    localZ: seatSitZ - 0.01,
-    bodyYawOffset: -0.16
+    scale: coupleUniformScale * 1.023, // Nam cao hơn nữ nhẹ (~2.3%)
+    localX: maleSitLocalX,
+    localZ: seatSitZ - 0.005,
+    bodyYawOffset: -0.06, // Chỉ hơi xoay nhẹ ~3.5° thân mật về phía vợ, giữ lưng thẳng tự nhiên
+    seatSinkY: 0.068
   });
 
 
