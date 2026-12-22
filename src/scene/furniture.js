@@ -46,6 +46,7 @@ export function buildLivingRoomFurniture(ctx) {
   let doorSnowPoints = null;
   let doorSnowUniforms = null;
   let doorLightDecal = null;
+  let bookcase = null;
 
   function createLivingRoomFurniture() {
     const addMesh = (parent, geometry, material, x, y, z, rotationY = 0) => {
@@ -902,7 +903,7 @@ export function buildLivingRoomFurniture(ctx) {
     floorStems.instanceMatrix.needsUpdate = true;
     floorPlantGroup.add(floorStems);
 
-    const bookcase = new THREE.Group();
+    bookcase = new THREE.Group();
     bookcase.position.set(9.42, 0, 0.45);
     cabinRoom.add(bookcase);
     addContactShadow(cabinRoom, 9.18, 0.45, 1.55, 3.9);
@@ -2904,7 +2905,8 @@ export function buildLivingRoomFurniture(ctx) {
     doorHitbox,
     doorSnowPoints,
     doorSnowUniforms,
-    doorLightDecal
+    doorLightDecal,
+    bookcase
   };
   Object.assign(ctx, furnRefs);
   return furnRefs;
