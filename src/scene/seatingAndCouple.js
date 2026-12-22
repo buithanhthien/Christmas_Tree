@@ -152,6 +152,7 @@ export function buildRearSeatingAndTeaTable(ctx) {
       puffY = 0.045,
       puffSide = 0.028,
       cornerSoft = 0.26,
+      innerSeamSide = 0,
       indentFn = null
     } = {}) => {
       const geo = new THREE.BoxGeometry(w, h, d, segX, segY, segZ);
@@ -167,15 +168,21 @@ export function buildRearSeatingAndTeaTable(ctx) {
         const ny = y / hh;
         const nz = z / hd;
 
+        // Phẳng hóa gọn cạnh tiếp giáp giữa 2 đệm (0 gờ hở, 0 rãnh đen) trong khi giữ bo mềm 3 mặt còn lại
+        const seamBlend = innerSeamSide !== 0
+          ? THREE.MathUtils.smoothstep(nx * innerSeamSide, 0.35, 0.98)
+          : 0;
+        const effCornerSoft = THREE.MathUtils.lerp(cornerSoft, 0.04, seamBlend);
+
         // Bo tròn mềm cả 12 cạnh & 8 góc (superellipsoid blend êm ái)
         const r2 = nx * nx + ny * ny + nz * nz;
         if (r2 > 1.0) {
-          const factor = THREE.MathUtils.lerp(1.0, 1.0 / Math.sqrt(r2), cornerSoft);
+          const factor = THREE.MathUtils.lerp(1.0, 1.0 / Math.sqrt(r2), effCornerSoft);
           x *= factor;
           y *= factor;
           z *= factor;
         }
-        // Phồng vòm pillow-top tự nhiên ở giữa mặt trên và hơi bầu 4 mặt bên
+        // Phồng vòm pillow-top tự nhiên ở giữa mặt trên và hơi bầu các mặt bên (tắt phồng trên mặt tiếp giáp giữa)
         const domeXZ = Math.max(0, (1 - nx * nx) * (1 - nz * nz));
         if (ny > 0) {
           y += Math.pow(domeXZ, 0.75) * puffY * ny;
@@ -183,8 +190,13 @@ export function buildRearSeatingAndTeaTable(ctx) {
           y += Math.pow(domeXZ, 0.9) * puffY * 0.25 * ny;
         }
         const sideDome = Math.max(0, (1 - ny * ny));
-        x += Math.sign(x) * sideDome * (1 - nz * nz * 0.55) * puffSide;
+        x += Math.sign(x) * sideDome * (1 - nz * nz * 0.55) * puffSide * (1.0 - seamBlend);
         z += Math.sign(z) * sideDome * (1 - nx * nx * 0.55) * puffSide;
+
+        // Khóa sát mặt trong về đúng mặt phẳng tiếp giáp x = ±hw
+        if (innerSeamSide !== 0 && nx * innerSeamSide > 0.995) {
+          x = innerSeamSide * hw;
+        }
 
         if (indentFn) {
           const delta = indentFn(x, y, z, nx, ny, nz);
@@ -383,34 +395,40 @@ export function buildRearSeatingAndTeaTable(ctx) {
       const angF = Math.atan2(zSeat - 0.06, worldLocalX - femaleSitLocalX);
       const wrinkle = (Math.sin(angM * 7) * 0.0032 * Math.exp(-Math.pow((dMale - 0.82) / 0.38, 2))
         + Math.sin(angF * 7) * 0.0030 * Math.exp(-Math.pow((dFemale - 0.82) / 0.38, 2)));
-      return { dy: (-sink + rimMale + rimFemale + wrinkle) * topWeight };
+      // Hội tụ mượt dy -> 0 dọc toàn bộ đường tiếp giáp x = 0 (tuyệt đối 0 gờ chênh cao độ Y giữa 2 đệm)
+      const seamFade = THREE.MathUtils.smoothstep(Math.abs(worldLocalX), 0.02, 0.16);
+      const centerSeam = -0.006 * Math.exp(-Math.pow(worldLocalX / 0.024, 2));
+      return { dy: ((-sink + rimMale + rimFemale + wrinkle) * seamFade + centerSeam) * topWeight };
     };
 
     let rightSeatCushion = null;
     let leftSeatCushion = null;
-    for (const cx of [-0.735, 0.735]) {
-      const cGeo = createCloudCushionGeometry(1.43, 0.40, 1.22, {
+    for (const cx of [-0.725, 0.725]) {
+      const innerSeamSide = cx < 0 ? 1 : -1;
+      const cGeo = createCloudCushionGeometry(1.45, 0.40, 1.22, {
         segX: 28,
         segY: 12,
         segZ: 22,
         puffY: 0.052,
         puffSide: 0.030,
         cornerSoft: 0.30,
+        innerSeamSide,
         indentFn: makeSeatIndentFn(cx)
       });
       const cMesh = new THREE.Mesh(cGeo, cloudCreamMat);
       cMesh.position.set(cx, 0.78, -0.15);
+      cMesh.rotation.set(0, 0, 0);
       sofa.add(cMesh);
       if (cx < 0) rightSeatCushion = cMesh;
       else leftSeatCushion = cMesh;
 
       // Viền may nổi (piping) bám khít mép bo tròn trên/trước của từng đệm ngồi
-      addFittedPipingLoop(sofa, [cx, 0.78, -0.15], 1.43, 0.40, 1.22, {
+      addFittedPipingLoop(sofa, [cx, 0.78, -0.15], 1.45, 0.40, 1.22, {
         cornerSoft: 0.30,
         puffY: 0.052,
         puffSide: 0.030,
         yRatio: 0.84,
-        inset: 0.93,
+        inset: 0.94,
         radius: 0.010,
         material: cloudCreamPipingMat,
         samples: 48

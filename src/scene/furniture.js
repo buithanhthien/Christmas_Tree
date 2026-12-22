@@ -2799,32 +2799,38 @@ export function buildLivingRoomFurniture(ctx) {
     );
     safeHandlePivot.add(safeHandleSparkles);
 
-    // --- Đèn chùm vòng đồng thau xỉn cổ điển (Ring / Wagon Wheel) treo gọn cao sát trần, 8 bóng thủy tinh mờ ---
+    // --- Đèn chùm vòng đồng thau xỉn cổ điển (Ring / Wagon Wheel) treo gọn dưới trần, 8 bóng thủy tinh mờ ---
     const chandelier = new THREE.Group();
-    chandelier.position.set(0, 7.62, 3.2); // Gọn cao sát trần (8.50), thoáng hẳn trên đỉnh ngôi sao cây thông
+    const chandelierY = 6.22;
+    const chandelierZ = 2.8;
+    const chandelierTopLocalY = CONFIG.livingRoom.ceilingY - chandelierY; // Nối khít ceilingY = 8.50 (local y = 2.28)
+    chandelier.position.set(0, chandelierY, chandelierZ); // Thoáng trên đỉnh ngôi sao cây thông (y ~ 5.65, z = 0) và giữa 2 dầm trần (z = 2.0 & 5.8)
     cabinRoom.add(chandelier);
 
     const chandelierBrassMat = new THREE.MeshStandardMaterial({
       color: '#9b7b48',
       emissive: '#2c1f0c',
-      emissiveIntensity: 0.20,
+      emissiveIntensity: 0.26,
       roughness: 0.42,
       metalness: 0.80
     });
     chandelierBulbMat = new THREE.MeshStandardMaterial({
       color: '#ded7ca',
       emissive: '#ffe0a8',
-      emissiveIntensity: 0.0, // Mặc định TẮT khi mở trang
+      emissiveIntensity: 0.08, // Dịu nhẹ lúc TẮT để đọc rõ phom trên nền trần tối (dưới ngưỡng Bloom 0.88)
       roughness: 0.38,
       metalness: 0.04
     });
 
-    // Đế ốp trần tiện gờ (canopy áp khít ceilingY = 8.50 -> local y = 0.88) + ty treo ngắn + khớp chia trung tâm
+    // Đế ốp trần tiện gờ (canopy áp khít ceilingY = 8.50) + ty treo kéo dài nối kín lên trần + khớp chia trung tâm
     const canopy = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 0.075, 20), chandelierBrassMat);
-    canopy.position.y = 0.842;
+    canopy.position.y = chandelierTopLocalY - 0.0375;
     chandelier.add(canopy);
-    const downrod = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.66, 12), chandelierBrassMat);
-    downrod.position.y = 0.50;
+    const downrodBottomY = 0.16;
+    const downrodTopY = chandelierTopLocalY - 0.03;
+    const downrodHeight = downrodTopY - downrodBottomY;
+    const downrod = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, downrodHeight, 12), chandelierBrassMat);
+    downrod.position.y = (downrodBottomY + downrodTopY) * 0.5;
     chandelier.add(downrod);
     const hub = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 12), chandelierBrassMat);
     hub.scale.set(1.0, 0.82, 1.0);

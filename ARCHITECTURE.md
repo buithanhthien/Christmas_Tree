@@ -36,7 +36,10 @@ Christmas_Tree/
     │   ├── room.js                   (2.089 dòng) # Sàn gỗ, thảm tròn, phòng khách 360°, cửa sổ vòm, cực quang, rèm, vòng hoa
     │   ├── furniture.js              (2.905 dòng) # Lò sưởi & ống khói, kệ sách, góc cửa vòm, đèn chùm, công tắc đôi, két sắt 2 tầng
     │   ├── seatingAndCouple.js       (578 dòng)   # Sofa dài, gối, chăn, ghế đơn, đèn sàn cạnh sofa, bàn trà, cuộn thư
-    │   ├── couple.js                 (1.391 dòng) # 2 nhân vật vợ chồng trên sofa (CHỨA chuỗi Base64 mặt nữ FEMALE_FACE_DATA_URL)
+    │   ├── couple.js                 (1.720 dòng) # 2 nhân vật vợ chồng trên sofa (CHỨA chuỗi Base64 mặt nữ FEMALE_FACE_DATA_URL)
+    │   ├── poodle.js                 (215 dòng)   # Bé Toy/Teacup Poodle trắng kem xù cuộn ngủ trên đùi cô gái + thở & chữ z Z z
+    │   ├── dogBed.js                              # Ổ ngủ Teacup Poodle xanh rêu–trắng kem, chăn đỏ đô, xương bông, bóng len & bát sứ cạnh lò sưởi
+    │   ├── cat.js                                 # Bé mèo Tuxedo đen than–trắng kem đeo vòng cổ đỏ đô + chuông vàng, đi dạo 1/3 vòng phía trái-trước cây thông
     │   ├── gifts.js                  (182 dòng)   # 9 hộp quà 3D quanh gốc cây & tính vùng phủ trên thảm tròn
     │   ├── tree.js                   (1.215 dòng) # Thân cây, tán lá InstancedMesh, dây đèn xoắn ốc, vệt sao chổi, quả châu, sao đỉnh
     │   └── atmosphere.js             (391 dòng)   # Tuyết rơi ngoài cửa sổ, bụi sáng trong phòng & hạt bokeh ấm
