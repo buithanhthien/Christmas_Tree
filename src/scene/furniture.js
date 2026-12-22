@@ -47,6 +47,10 @@ export function buildLivingRoomFurniture(ctx) {
   let doorSnowUniforms = null;
   let doorLightDecal = null;
   let bookcase = null;
+  let coatRackGroup = null;
+  let bootsMatGroup = null;
+  let coatCornerGroup = null;
+  let setCoatCornerCeilingLight = null;
 
   function createLivingRoomFurniture() {
     const addMesh = (parent, geometry, material, x, y, z, rotationY = 0) => {
@@ -1848,12 +1852,14 @@ export function buildLivingRoomFurniture(ctx) {
     const floorY = 0;
     const doorFrameOuterZ = SIDE_DOOR.centerZ + SIDE_DOOR.width * 0.5 + 0.17; // 5.41
     const entryGroup = new THREE.Group();
+    coatCornerGroup = entryGroup;
     cabinRoom.add(entryGroup);
 
     // 1) Cây treo đồ đứng cổ điển bằng gỗ (chân kiềng 4 chấu chạm khít sàn, 6 tay móc 2 tầng)
     const coatRackX = SIDE_DOOR.wallX - 0.88; // 8.92 — cách xa tường phải & phào ngang
     const coatRackZ = Math.max(doorFrameOuterZ + 1.66, 7.08);
     const coatRack = new THREE.Group();
+    coatRackGroup = coatRack;
     coatRack.position.set(coatRackX, floorY, coatRackZ);
     entryGroup.add(coatRack);
 
@@ -2157,11 +2163,13 @@ export function buildLivingRoomFurniture(ctx) {
       roughness: 0.88,
       metalness: 0
     });
+    bootsMatGroup = new THREE.Group();
+    entryGroup.add(bootsMatGroup);
     const doormatX = SIDE_DOOR.wallX - 1.00;
     const doormatZ = 6.02;
     const doormatMesh = new THREE.Mesh(createBeveledBox(1.06, 0.022, 1.44, 0.012), doormatMat);
     doormatMesh.position.set(doormatX, floorY + 0.015, doormatZ);
-    entryGroup.add(doormatMesh);
+    bootsMatGroup.add(doormatMesh);
     entryGroup.updateMatrixWorld(true);
     const doormatTopY = new THREE.Box3().setFromObject(doormatMesh).max.y;
 
@@ -2210,7 +2218,7 @@ export function buildLivingRoomFurniture(ctx) {
         cuff.position.set(-0.032, 0.61, 0.09);
         boot.add(cuff);
         boot.position.set(doormatX + 0.08 + (i === 0 ? -0.02 : 0.02), doormatTopY, centerZ + offsetZ);
-        entryGroup.add(boot);
+        bootsMatGroup.add(boot);
         boot.updateMatrixWorld(true);
         const bootBox = new THREE.Box3().setFromObject(boot);
         boot.position.y += (doormatTopY - bootBox.min.y) + 0.001;
@@ -2219,6 +2227,99 @@ export function buildLivingRoomFurniture(ctx) {
     placeBootPair(doormatZ - 0.29, 0.94, 0.085); // Đôi trái (1:1)
     placeBootPair(doormatZ + 0.29, 0.94, 0.085); // Đôi phải (1:1)
     addContactShadow(cabinRoom, doormatX, doormatZ, 1.28, 1.56);
+
+    // --- Tách riêng material bằng .clone() cho toàn bộ cụm cây treo đồ + thảm/bốt để không làm sáng lây đồ khác ---
+    const coatCornerMatMap = new Map();
+    const coatCornerEmissiveEntries = [];
+    const coatCornerLightTargets = [coatRackGroup, bootsMatGroup];
+    for (let gIdx = 0; gIdx < coatCornerLightTargets.length; gIdx++) {
+      coatCornerLightTargets[gIdx].traverse((child) => {
+        if (!child.isMesh || !child.material || !child.material.isMeshStandardMaterial) return;
+        const origMat = child.material;
+        let cloned = coatCornerMatMap.get(origMat);
+        if (!cloned) {
+          cloned = origMat.clone();
+          coatCornerMatMap.set(origMat, cloned);
+          let role = 'wood_leather';
+          let emissiveHex = '#4a321f';
+          let offIntensity = 0.22;
+          let onIntensity = 0.06;
+          if (origMat === rackBrassMat) {
+            role = 'brass_hook';
+            emissiveHex = '#4a321f';
+            offIntensity = 0.20;
+            onIntensity = 0.06;
+          } else if (origMat === rackWoodMat) {
+            role = 'rack_wood';
+            emissiveHex = '#4a321f';
+            offIntensity = 0.22;
+            onIntensity = 0.06;
+          } else if (origMat === bootMaterial) {
+            role = 'boot_leather';
+            emissiveHex = '#4a321f';
+            offIntensity = 0.22;
+            onIntensity = 0.06;
+          } else if (origMat === doormatMat) {
+            role = 'doormat';
+            emissiveHex = '#5c472c';
+            offIntensity = 0.22;
+            onIntensity = 0.06;
+          } else if (origMat === fringeMat) {
+            role = 'scarf_fringe';
+            emissiveHex = '#5c472c';
+            offIntensity = 0.22;
+            onIntensity = 0.05;
+          } else if (origMat === bootFur) {
+            role = 'boot_fur';
+            emissiveHex = '#5c472c';
+            offIntensity = 0.24;
+            onIntensity = 0.06;
+          } else if (origMat === creamScarfMat) {
+            role = 'scarf_cream';
+            emissiveHex = '#5c472c';
+            offIntensity = 0.24;
+            onIntensity = 0.06;
+          } else if (origMat === burgundyScarfMat) {
+            role = 'scarf_burgundy';
+            emissiveHex = '#5a2228';
+            offIntensity = 0.27;
+            onIntensity = 0.06;
+          } else {
+            const hex = '#' + cloned.color.getHexString();
+            if (hex === '#52191f') {
+              role = 'coat_collar';
+              emissiveHex = '#5a2228';
+              offIntensity = 0.22;
+              onIntensity = 0.05;
+            } else if (hex === '#7a252d' || hex === '#b84c55') {
+              role = 'burgundy_wool';
+              emissiveHex = '#5a2228';
+              offIntensity = 0.27;
+              onIntensity = 0.06;
+            } else {
+              role = 'cream_wool';
+              emissiveHex = '#5c472c';
+              offIntensity = 0.24;
+              onIntensity = 0.06;
+            }
+          }
+          cloned.emissive.set(emissiveHex);
+          cloned.emissiveIntensity = offIntensity;
+          cloned.needsUpdate = true;
+          coatCornerEmissiveEntries.push({ mat: cloned, role, emissiveHex, offIntensity, onIntensity });
+        }
+        child.material = cloned;
+      });
+    }
+    coatCornerGroup.userData.coatCornerEmissiveEntries = coatCornerEmissiveEntries;
+    setCoatCornerCeilingLight = (ceilingBlend) => {
+      const b = typeof ceilingBlend === 'boolean' ? (ceilingBlend ? 1 : 0) : clamp(ceilingBlend, 0, 1);
+      for (let i = 0; i < coatCornerEmissiveEntries.length; i++) {
+        const entry = coatCornerEmissiveEntries[i];
+        entry.mat.emissiveIntensity = THREE.MathUtils.lerp(entry.offIntensity, entry.onIntensity, b);
+      }
+    };
+    setCoatCornerCeilingLight(ceilingLightOn ? 1 : 0);
 
     const warmDoorGlow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: furnitureTextures.warmGlow,
@@ -2906,7 +3007,11 @@ export function buildLivingRoomFurniture(ctx) {
     doorSnowPoints,
     doorSnowUniforms,
     doorLightDecal,
-    bookcase
+    bookcase,
+    coatRackGroup,
+    bootsMatGroup,
+    coatCornerGroup,
+    setCoatCornerCeilingLight
   };
   Object.assign(ctx, furnRefs);
   return furnRefs;
