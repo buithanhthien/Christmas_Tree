@@ -107,17 +107,22 @@ const defaultOrbitLimits = Object.freeze({
 const BOOKSHELF_AZIMUTH_HALF_SPAN = THREE.MathUtils.degToRad(20);
 const BOOKSHELF_MIN_POLAR = THREE.MathUtils.degToRad(65);
 const BOOKSHELF_MAX_POLAR = THREE.MathUtils.degToRad(105);
-let bookshelfOrbitLimitsActive = false;
+const COAT_RACK_AZIMUTH_HALF_SPAN = THREE.MathUtils.degToRad(22);
+const COAT_RACK_MIN_POLAR = THREE.MathUtils.degToRad(62);
+const COAT_RACK_MAX_POLAR = THREE.MathUtils.degToRad(104);
+let restrictedOrbitLimitsActive = false;
+let restrictedMaxPolarAngle = BOOKSHELF_MAX_POLAR;
 
 function syncSafeOrbitPolarLimit() {
   const dist = camera.position.distanceTo(controls.target);
   const safeCos = clamp((MIN_CAMERA_FLOOR_Y - controls.target.y) / Math.max(dist, 0.001), -1, 0);
-  const activeMaxPolar = bookshelfOrbitLimitsActive ? BOOKSHELF_MAX_POLAR : MAX_UPWARD_POLAR_ANGLE;
+  const activeMaxPolar = restrictedOrbitLimitsActive ? restrictedMaxPolarAngle : MAX_UPWARD_POLAR_ANGLE;
   controls.maxPolarAngle = Math.min(activeMaxPolar, Math.acos(safeCos));
 }
 
 function restoreDefaultOrbitLimits() {
-  bookshelfOrbitLimitsActive = false;
+  restrictedOrbitLimitsActive = false;
+  restrictedMaxPolarAngle = MAX_UPWARD_POLAR_ANGLE;
   controls.minAzimuthAngle = defaultOrbitLimits.minAzimuthAngle;
   controls.maxAzimuthAngle = defaultOrbitLimits.maxAzimuthAngle;
   controls.minPolarAngle = defaultOrbitLimits.minPolarAngle;
@@ -125,14 +130,15 @@ function restoreDefaultOrbitLimits() {
   syncSafeOrbitPolarLimit();
 }
 
-function applyBookshelfOrbitLimits(baseCamPos, target, baseDist) {
+function applyFrontOrbitLimits(baseCamPos, target, baseDist, { halfSpanRad, minPolar, maxPolar }) {
   const baseAzimuth = Math.atan2(baseCamPos.x - target.x, baseCamPos.z - target.z);
   // Three.js r160 OrbitControls chấp nhận khoảng [min, max] trong [-2π, 2π] (tự xử lý wrap ±π)
-  controls.minAzimuthAngle = baseAzimuth - BOOKSHELF_AZIMUTH_HALF_SPAN;
-  controls.maxAzimuthAngle = baseAzimuth + BOOKSHELF_AZIMUTH_HALF_SPAN;
-  controls.minPolarAngle = BOOKSHELF_MIN_POLAR;
+  controls.minAzimuthAngle = baseAzimuth - halfSpanRad;
+  controls.maxAzimuthAngle = baseAzimuth + halfSpanRad;
+  controls.minPolarAngle = minPolar;
+  restrictedMaxPolarAngle = maxPolar;
   controls.maxDistance = Math.max(defaultOrbitLimits.maxDistance, baseDist * 1.35);
-  bookshelfOrbitLimitsActive = true;
+  restrictedOrbitLimitsActive = true;
   syncSafeOrbitPolarLimit();
 }
 
@@ -185,18 +191,20 @@ const FOCUS_DRIFT_TARGET_DIST = 1.15;
 const FOCUS_DRIFT_CAM_DIST = 2.85;
 let focusTransition = null;
 let originView = null;          // { camPos: THREE.Vector3, target: THREE.Vector3 } | null (mốc góc gốc duy nhất)
-let currentFocus = null;        // null | 'couple' | 'poodle'
+let currentFocus = null;        // null | 'couple' | 'poodle' | 'dogBed' | 'cat' | 'bookshelf' | 'coatRack'
 let focusAnchor = null;         // { camPos: THREE.Vector3, target: THREE.Vector3 } | null (kiểm tra drift)
 let isReturningToOrigin = false;
 let focusArrived = false;       // Chỉ bật kiểm tra drift sau khi camera đã bay tới focusAnchor
-let pendingReturnOrigin = null; // Giữ tạm originView qua pointerdown 'start' (<= 400ms) nếu user bấm ngay Couple/Poodle/dogBed/cat/bookshelf giữa lúc đang bay lùi
-let pendingBookshelfOrbit = null; // { camPos, target, dist } — chỉ áp giới hạn ±20° SAU KHI bay tới kệ sách
+let pendingReturnOrigin = null; // Giữ tạm originView qua pointerdown 'start' (<= 400ms) nếu user bấm ngay mục tiêu khác giữa lúc đang bay lùi
+let pendingFrontOrbit = null;   // { focusId, camPos, target, dist, halfSpanRad, minPolar, maxPolar } — chỉ áp giới hạn xoay SAU KHI bay tới nơi
 let focusPointerDown = null;
 let isUserDraggingControls = false;
 const _catPosPrev = new THREE.Vector3();
 const _catPosNow = new THREE.Vector3();
 const _catDelta = new THREE.Vector3();
 const _catTmpFwd = new THREE.Vector3();
+const _driftAnchorDir = new THREE.Vector3();
+const _driftCurDir = new THREE.Vector3();
 
 function resetFocusState() {
   focusTransition = null;
@@ -206,7 +214,7 @@ function resetFocusState() {
   isReturningToOrigin = false;
   focusArrived = false;
   pendingReturnOrigin = null;
-  pendingBookshelfOrbit = null;
+  pendingFrontOrbit = null;
   restoreDefaultOrbitLimits();
 }
 
@@ -227,12 +235,12 @@ function cancelFocusTransition(fromWheel = false) {
     currentFocus = null;
     focusAnchor = null;
     focusArrived = false;
-    pendingBookshelfOrbit = null;
+    pendingFrontOrbit = null;
     restoreDefaultOrbitLimits();
     return;
   }
   focusTransition = null;
-  pendingBookshelfOrbit = null;
+  pendingFrontOrbit = null;
   if (fromWheel) pendingReturnOrigin = null;
 }
 
@@ -240,13 +248,27 @@ function checkFocusDrift() {
   if (focusTransition || !focusArrived || currentFocus === null || !focusAnchor || focusPointerDown) return;
   const targetMoved = controls.target.distanceTo(focusAnchor.target);
   const camMoved = camera.position.distanceTo(focusAnchor.camPos);
-  if (targetMoved > FOCUS_DRIFT_TARGET_DIST || camMoved > FOCUS_DRIFT_CAM_DIST) {
+  const anchorDist = focusAnchor.camPos.distanceTo(focusAnchor.target);
+  const curDist = camera.position.distanceTo(controls.target);
+  _driftAnchorDir.subVectors(focusAnchor.camPos, focusAnchor.target);
+  _driftCurDir.subVectors(camera.position, controls.target);
+  let angleRad = 0;
+  if (_driftAnchorDir.lengthSq() > 1e-6 && _driftCurDir.lengthSq() > 1e-6) {
+    _driftAnchorDir.normalize();
+    _driftCurDir.normalize();
+    angleRad = Math.acos(clamp(_driftAnchorDir.dot(_driftCurDir), -1, 1));
+  }
+  const drifted =
+    targetMoved > FOCUS_DRIFT_TARGET_DIST ||
+    curDist > anchorDist + FOCUS_DRIFT_CAM_DIST ||
+    (!restrictedOrbitLimitsActive && camMoved > FOCUS_DRIFT_CAM_DIST && angleRad > 0.35);
+  if (drifted) {
     originView = null;
     currentFocus = null;
     focusAnchor = null;
     isReturningToOrigin = false;
     focusArrived = false;
-    pendingBookshelfOrbit = null;
+    pendingFrontOrbit = null;
     restoreDefaultOrbitLimits();
   }
 }
@@ -381,6 +403,10 @@ let doorSnowPoints = null;
 let doorSnowUniforms = null;
 let doorLightDecal = null;
 let bookcase = null;
+let coatRackGroup = null;
+let bootsMatGroup = null;
+let coatCornerGroup = null;
+let setCoatCornerCeilingLight = null;
 
 Object.assign(ctx, {
   SAFE_CABINET,
@@ -434,7 +460,11 @@ const {
   doorSnowPoints,
   doorSnowUniforms,
   doorLightDecal,
-  bookcase
+  bookcase,
+  coatRackGroup,
+  bootsMatGroup,
+  coatCornerGroup,
+  setCoatCornerCeilingLight
 } = buildLivingRoomFurniture(ctx));
 
 ({
@@ -671,6 +701,7 @@ function updateCabinAccents(time) {
   }
   dogBed.setCeilingLight(ceilingLightBlend);
   walkingCat.setCeilingLight(ceilingLightBlend);
+  if (setCoatCornerCeilingLight) setCoatCornerCeilingLight(ceilingLightBlend);
   if (wallSwitchRefs) {
     wallSwitchRefs.ceilingPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, ceilingLightBlend);
     wallSwitchRefs.floorPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, floorLampBlend);
@@ -912,6 +943,13 @@ let bookshelfWorldBox = null;
 let bookshelfHitMesh = null;
 const _bookshelfHitPt = new THREE.Vector3();
 
+const coatCornerRoots = [coatRackGroup, bootsMatGroup].filter(Boolean);
+if (!coatCornerRoots.length && coatCornerGroup) coatCornerRoots.push(coatCornerGroup);
+let coatCornerWorldBox = null;
+let coatRackHitMesh = null;
+let bootsMatHitMesh = null;
+let coatRackHitMeshes = [];
+
 function isObjectHierarchyVisible(obj) {
   let cur = obj;
   while (cur) {
@@ -982,6 +1020,47 @@ if (bookshelfFocusRoot) {
   }
 }
 
+function createTightFocusHitMesh(root, focusId) {
+  if (!root) return null;
+  root.updateWorldMatrix(true, true);
+  const box = computeMeshOnlyBox3(root);
+  if (box.isEmpty()) return null;
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(size.x, size.y, size.z),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      colorWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  mesh.visible = true;
+  mesh.userData.isRaycastProxy = true;
+  mesh.userData.focusId = focusId;
+  mesh.position.copy(center);
+  scene.add(mesh);
+  mesh.updateMatrixWorld(true);
+  return mesh;
+}
+
+if (coatCornerRoots.length) {
+  coatCornerRoots.forEach((r) => r.updateWorldMatrix(true, true));
+  const cInitBox = computeMeshOnlyBox3(coatCornerRoots);
+  if (!cInitBox.isEmpty()) {
+    coatCornerWorldBox = cInitBox.clone();
+  }
+  coatRackHitMesh = createTightFocusHitMesh(coatRackGroup, 'coatRack');
+  bootsMatHitMesh = createTightFocusHitMesh(bootsMatGroup, 'coatRack');
+  coatRackHitMeshes = [coatRackHitMesh, bootsMatHitMesh].filter(Boolean);
+  if (!coatRackHitMeshes.length && coatCornerGroup) {
+    const fallbackHit = createTightFocusHitMesh(coatCornerGroup, 'coatRack');
+    if (fallbackHit) coatRackHitMeshes.push(fallbackHit);
+  }
+}
+
 function isRayOccludedByTreeCore(ray, maxDist) {
   // Kiểm tra nhanh tia có xuyên qua lõi đặc của cây thông Noel tại (0, 0) trước khi tới kệ sách hay không
   const o = ray.origin;
@@ -1030,7 +1109,7 @@ function clampFocusCameraPos(pos) {
 }
 
 function pickInteractive(event) {
-  if (!poodleFocusRoot && !coupleFocusRoots.length && !dogBedFocusRoot && !catFocusRoot && !bookshelfFocusRoot && !bookshelfHitMesh) {
+  if (!poodleFocusRoot && !coupleFocusRoots.length && !dogBedFocusRoot && !catFocusRoot && !bookshelfFocusRoot && !bookshelfHitMesh && !coatRackHitMeshes.length) {
     return { kind: 'outside' };
   }
   const rect = renderer.domElement.getBoundingClientRect();
@@ -1096,12 +1175,27 @@ function pickInteractive(event) {
     bookshelfHit = null;
   }
 
+  // 7. Kiểm tra cụm cây treo đồ + thảm & 2 đôi bốt (2 hộp con dáng chữ L, tránh hoàn toàn công tắc/cửa gỗ/bảng móc nhỏ)
+  let coatRackHit = null;
+  if (coatRackHitMeshes.length) {
+    const rHits = focusRaycaster.intersectObjects(coatRackHitMeshes, false);
+    coatRackHit = rHits.length ? rHits[0] : null;
+  }
+  if (!coatRackHit && coatCornerRoots.length) {
+    const rHits = focusRaycaster.intersectObjects(coatCornerRoots, true);
+    coatRackHit = rHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
+  }
+  if (coatRackHit && isRayOccludedByTreeCore(focusRaycaster.ray, coatRackHit.distance)) {
+    coatRackHit = null;
+  }
+
   const candidates = [];
   if (poodleHit) candidates.push({ kind: 'poodle', hit: poodleHit });
   if (coupleHit) candidates.push({ kind: 'couple', hit: coupleHit });
   if (dogBedHit) candidates.push({ kind: 'dogBed', hit: dogBedHit });
   if (catHit) candidates.push({ kind: 'cat', hit: catHit });
   if (bookshelfHit) candidates.push({ kind: 'bookshelf', hit: bookshelfHit });
+  if (coatRackHit) candidates.push({ kind: 'coatRack', hit: coatRackHit });
   candidates.sort((a, b) => a.hit.distance - b.hit.distance);
   let candidate = candidates[0] || null;
   if (poodleHit && coupleHit && poodleHit.distance <= coupleHit.distance + 0.35 &&
@@ -1122,15 +1216,22 @@ function enterOrSwitchFocus(nextId) {
   const isDogBed = nextId === 'dogBed' && dogBedFocusRoot;
   const isCat = nextId === 'cat' && catFocusRoot;
   const isBookshelf = nextId === 'bookshelf' && bookshelfFocusRoot;
+  const isCoatRack = nextId === 'coatRack' && coatCornerRoots.length > 0;
   const box = computeMeshOnlyBox3(
     isPoodle
       ? poodleFocusRoot
-      : (isDogBed ? dogBedFocusRoot : (isCat ? catFocusRoot : (isBookshelf ? bookshelfFocusRoot : coupleFocusRoots)))
+      : (isDogBed
+        ? dogBedFocusRoot
+        : (isCat
+          ? catFocusRoot
+          : (isBookshelf
+            ? bookshelfFocusRoot
+            : (isCoatRack ? coatCornerRoots : coupleFocusRoots))))
   );
   if (box.isEmpty()) return;
 
   // Luôn khôi phục giới hạn OrbitControls gốc trước khi bay để transition không bị kẹp giữa đường
-  pendingBookshelfOrbit = null;
+  pendingFrontOrbit = null;
   restoreDefaultOrbitLimits();
 
   // Chỉ chụp originView đúng 1 lần khi đi từ góc tự do (không ghi đè khi chuyển giữa couple/poodle/dogBed/cat/bookshelf hoặc bấm lúc đang bay dở)
@@ -1242,10 +1343,47 @@ function enterOrSwitchFocus(nextId) {
       if (treeCamDist >= 2.65 && sightDistToTree >= 2.40) break;
     }
     endPos = bestPos;
-    pendingBookshelfOrbit = {
+    pendingFrontOrbit = {
+      focusId: 'bookshelf',
       camPos: endPos.clone(),
       target: endTarget.clone(),
-      dist: endPos.distanceTo(endTarget)
+      dist: endPos.distanceTo(endTarget),
+      halfSpanRad: BOOKSHELF_AZIMUTH_HALF_SPAN,
+      minPolar: BOOKSHELF_MIN_POLAR,
+      maxPolar: BOOKSHELF_MAX_POLAR
+    };
+  } else if (isCoatRack) {
+    // Khung hình hơi chếch ~19° nhìn vào mặt trước & chiều sâu cụm cây treo đồ + thảm & 2 đôi bốt (tự né bàn trà nếu quá sát)
+    const fillV = 0.78;
+    const fillH = 0.78;
+    const computeObliquePose = (yawDeg) => {
+      const yawRad = THREE.MathUtils.degToRad(yawDeg);
+      const viewDir = new THREE.Vector3(-Math.cos(yawRad), 0, Math.sin(yawRad)).normalize();
+      const projW = Math.abs(viewDir.x) * size.z + Math.abs(viewDir.z) * size.x;
+      const projD = Math.abs(viewDir.x) * size.x + Math.abs(viewDir.z) * size.z;
+      const distV = (size.y * 0.5) / (tanHalfV * fillV);
+      const distH = (projW * 0.5) / (tanHalfH * fillH);
+      const d = Math.max(controls.minDistance + 0.2, Math.max(distV, distH) + projD * 0.5);
+      const pos = endTarget.clone().addScaledVector(viewDir, d);
+      pos.y = endTarget.y + 0.04 * size.y;
+      clampFocusCameraPos(pos);
+      return { viewDir, dist: d, pos };
+    };
+    let pose = computeObliquePose(19);
+    // Né bàn trà / đèn bàn tại (1.88, 0, 9.56) nếu màn hình dọc kéo camera lùi quá sát
+    if (Math.hypot(pose.pos.x - 1.88, pose.pos.z - 9.56) < 1.35) {
+      pose = computeObliquePose(-18);
+    }
+    dist = pose.dist;
+    endPos = pose.pos;
+    pendingFrontOrbit = {
+      focusId: 'coatRack',
+      camPos: endPos.clone(),
+      target: endTarget.clone(),
+      dist: endPos.distanceTo(endTarget),
+      halfSpanRad: COAT_RACK_AZIMUTH_HALF_SPAN,
+      minPolar: COAT_RACK_MIN_POLAR,
+      maxPolar: COAT_RACK_MAX_POLAR
     };
   } else {
     // Khung hình chân dung ấm áp bao trọn cặp đôi + bé Poodle trên đùi
@@ -1278,7 +1416,7 @@ function enterOrSwitchFocus(nextId) {
 function exitFocus() {
   if (originView === null || isReturningToOrigin) return false;
   pendingReturnOrigin = null;
-  pendingBookshelfOrbit = null;
+  pendingFrontOrbit = null;
   restoreDefaultOrbitLimits();
   const endPos = clampFocusCameraPos(originView.camPos.clone());
   const endTarget = originView.target.clone();
@@ -1338,7 +1476,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
 
   const res = pickInteractive(event);
   if (res.kind === 'legacy' || res.kind === 'ignore') return;
-  if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf') {
+  if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf' || res.kind === 'coatRack') {
     // Điểm mở rộng về sau: tương tác chọn riêng từng cuốn sách (3 để sau)
     if (res.kind === currentFocus) {
       exitFocus();
@@ -1371,7 +1509,7 @@ renderer.domElement.addEventListener('pointermove', (event) => {
   }
   if (renderer.domElement.style.cursor === '') {
     const res = pickInteractive(event);
-    if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf') {
+    if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf' || res.kind === 'coatRack') {
       renderer.domElement.style.cursor = 'pointer';
     }
   }
@@ -1602,13 +1740,13 @@ function frame() {
           isReturningToOrigin = false;
           originView = null;
           focusArrived = false;
-          pendingBookshelfOrbit = null;
+          pendingFrontOrbit = null;
           restoreDefaultOrbitLimits();
         } else if (currentFocus !== null) {
           focusArrived = true;
-          if (currentFocus === 'bookshelf' && pendingBookshelfOrbit) {
-            applyBookshelfOrbitLimits(pendingBookshelfOrbit.camPos, pendingBookshelfOrbit.target, pendingBookshelfOrbit.dist);
-            pendingBookshelfOrbit = null;
+          if (pendingFrontOrbit && currentFocus === pendingFrontOrbit.focusId) {
+            applyFrontOrbitLimits(pendingFrontOrbit.camPos, pendingFrontOrbit.target, pendingFrontOrbit.dist, pendingFrontOrbit);
+            pendingFrontOrbit = null;
           }
         }
         controls.update();
