@@ -51,6 +51,10 @@ export function buildLivingRoomFurniture(ctx) {
   let bootsMatGroup = null;
   let coatCornerGroup = null;
   let setCoatCornerCeilingLight = null;
+  let fireplaceGroup = null;
+  let fireplaceBasketGroup = null;
+  let fireplaceToolStandGroup = null;
+  let floorPlantGroupRef = null;
 
   function createLivingRoomFurniture() {
     const addMesh = (parent, geometry, material, x, y, z, rotationY = 0) => {
@@ -132,6 +136,7 @@ export function buildLivingRoomFurniture(ctx) {
     stoneMaterial.needsUpdate = true;
 
     const fireplace = new THREE.Group();
+    fireplaceGroup = fireplace;
     fireplace.position.set(-9.08, 0, 2.45);
     cabinRoom.add(fireplace);
     addContactShadow(cabinRoom, -8.92, 2.45, 2.1, 4.1);
@@ -665,6 +670,7 @@ export function buildLivingRoomFurniture(ctx) {
     // 11) Phụ kiện đúng công năng hai bên hông lò sưởi (đều đặt khít floorY = 0)
     // Bên TRÁI (+Z, thay thế khoảng trống cây đèn sàn đã xóa): giỏ khung sắt đen đựng 7 thanh củi
     const basketGroup = new THREE.Group();
+    fireplaceBasketGroup = basketGroup;
     basketGroup.position.set(0.32, 0, 2.12); // World (-8.76, 0, 4.57) — thoáng khỏi hearth (+1.73) & két sắt (+4.65)
     basketGroup.rotation.y = -0.14;
     fireplace.add(basketGroup);
@@ -719,6 +725,7 @@ export function buildLivingRoomFurniture(ctx) {
 
     // Bên PHẢI (-Z): bộ dụng cụ lò sưởi đứng gọn (đế tròn chạm sàn + 4 dụng cụ: que cào, kẹp, xẻng, chổi)
     const toolStand = new THREE.Group();
+    fireplaceToolStandGroup = toolStand;
     toolStand.position.set(0.46, 0, -2.02); // World (-8.62, 0, 0.43)
     fireplace.add(toolStand);
     addContactShadow(cabinRoom, -8.62, 0.43, 0.56, 0.56);
@@ -782,6 +789,7 @@ export function buildLivingRoomFurniture(ctx) {
     });
     // Chậu cây xanh đặt sàn tự nhiên đồng bộ với chậu cây trên nóc kệ sách (đáy khít floorY = 0, dưới ngưỡng két sắt)
     const floorPlantGroup = new THREE.Group();
+    floorPlantGroupRef = floorPlantGroup;
     floorPlantGroup.position.set(-8.35, 0, 6.05);
     cabinRoom.add(floorPlantGroup);
     addContactShadow(cabinRoom, -8.35, 6.05, 0.92, 0.92);
@@ -4276,7 +4284,11 @@ export function buildLivingRoomFurniture(ctx) {
     coatRackGroup,
     bootsMatGroup,
     coatCornerGroup,
-    setCoatCornerCeilingLight
+    setCoatCornerCeilingLight,
+    fireplaceGroup,
+    fireplaceBasketGroup,
+    fireplaceToolStandGroup,
+    floorPlantGroup: floorPlantGroupRef
   };
   Object.assign(ctx, furnRefs);
   return furnRefs;

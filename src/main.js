@@ -14,7 +14,7 @@ import {
 } from './utils/math.js';
 import { createProceduralEnvMap } from './scene/envMap.js';
 import { buildRoomAndDecor } from './scene/room.js';
-import { buildLivingRoomFurniture } from './scene/furniture.js';
+import { buildLivingRoomFurniture } from './scene/furniture.js?v=fireplace-zoom-1';
 import { buildRearSeatingAndTeaTable } from './scene/seatingAndCouple.js';
 import { createDogBed } from './scene/dogBed.js';
 import { createWalkingCat } from './scene/cat.js';
@@ -110,6 +110,9 @@ const BOOKSHELF_MAX_POLAR = THREE.MathUtils.degToRad(105);
 const COAT_RACK_AZIMUTH_HALF_SPAN = THREE.MathUtils.degToRad(22);
 const COAT_RACK_MIN_POLAR = THREE.MathUtils.degToRad(62);
 const COAT_RACK_MAX_POLAR = THREE.MathUtils.degToRad(104);
+const FIREPLACE_AZIMUTH_HALF_SPAN = THREE.MathUtils.degToRad(21);
+const FIREPLACE_MIN_POLAR = THREE.MathUtils.degToRad(62);
+const FIREPLACE_MAX_POLAR = THREE.MathUtils.degToRad(102);
 let restrictedOrbitLimitsActive = false;
 let restrictedMaxPolarAngle = BOOKSHELF_MAX_POLAR;
 
@@ -191,7 +194,7 @@ const FOCUS_DRIFT_TARGET_DIST = 1.15;
 const FOCUS_DRIFT_CAM_DIST = 2.85;
 let focusTransition = null;
 let originView = null;          // { camPos: THREE.Vector3, target: THREE.Vector3 } | null (mốc góc gốc duy nhất)
-let currentFocus = null;        // null | 'couple' | 'poodle' | 'dogBed' | 'cat' | 'bookshelf' | 'coatRack'
+let currentFocus = null;        // null | 'couple' | 'poodle' | 'dogBed' | 'cat' | 'bookshelf' | 'coatRack' | 'fireplace'
 let focusAnchor = null;         // { camPos: THREE.Vector3, target: THREE.Vector3 } | null (kiểm tra drift)
 let isReturningToOrigin = false;
 let focusArrived = false;       // Chỉ bật kiểm tra drift sau khi camera đã bay tới focusAnchor
@@ -407,6 +410,10 @@ let coatRackGroup = null;
 let bootsMatGroup = null;
 let coatCornerGroup = null;
 let setCoatCornerCeilingLight = null;
+let fireplaceGroup = null;
+let fireplaceBasketGroup = null;
+let fireplaceToolStandGroup = null;
+let floorPlantGroup = null;
 
 Object.assign(ctx, {
   SAFE_CABINET,
@@ -464,7 +471,11 @@ const {
   coatRackGroup,
   bootsMatGroup,
   coatCornerGroup,
-  setCoatCornerCeilingLight
+  setCoatCornerCeilingLight,
+  fireplaceGroup,
+  fireplaceBasketGroup,
+  fireplaceToolStandGroup,
+  floorPlantGroup
 } = buildLivingRoomFurniture(ctx));
 
 ({
@@ -899,6 +910,13 @@ window.addEventListener('keydown', (e) => {
   if (target instanceof Element && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
     return;
   }
+  if (e.key === 'Escape' && !letterFeature.isLetterOpen() && !albumFeature.isAlbumOpen() &&
+      !safeFeature.isSafeLockFocused() && !safeFeature.isSafeOpenFocused() &&
+      !safeFeature.hasSafeCameraTransition() && currentFocus !== null) {
+    e.preventDefault();
+    exitFocus();
+    return;
+  }
   if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R') &&
       !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
     resetAnimation();
@@ -1054,6 +1072,79 @@ if (coatCornerRoots.length) {
   }
 }
 
+function createBoxHitMeshFromBox3(box, focusId) {
+  if (!box || box.isEmpty()) return null;
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(size.x, size.y, size.z),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      colorWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  mesh.visible = true;
+  mesh.userData.isRaycastProxy = true;
+  mesh.userData.focusId = focusId;
+  mesh.position.copy(center);
+  scene.add(mesh);
+  mesh.updateMatrixWorld(true);
+  return mesh;
+}
+
+let fireplaceBodyBox = null;
+let fireplaceBasketBox = null;
+let fireplaceToolsBox = null;
+let fireplaceWorldBox = null;
+let fireplaceHitMeshes = [];
+
+if (fireplaceGroup) {
+  fireplaceGroup.updateWorldMatrix(true, true);
+  const bodyBox = new THREE.Box3();
+  const tmpBox = new THREE.Box3();
+  fireplaceGroup.traverse((child) => {
+    if (!child.isMesh || child.isSprite || child.userData?.isRaycastProxy || !child.geometry || !isObjectHierarchyVisible(child)) return;
+    if (fireplaceBasketGroup && isDescendantOf(child, fireplaceBasketGroup)) return;
+    if (fireplaceToolStandGroup && isDescendantOf(child, fireplaceToolStandGroup)) return;
+    if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+    if (!child.geometry.boundingBox) return;
+    tmpBox.copy(child.geometry.boundingBox).applyMatrix4(child.matrixWorld);
+    // Loại trừ thân ống khói cao sát trần (chỉ lấy bệ đá, khoang lửa, kệ gỗ, 2 chiếc tất & đoạn gạch thấp)
+    if (tmpBox.min.y > 2.25) return;
+    bodyBox.union(tmpBox);
+  });
+  if (!bodyBox.isEmpty()) {
+    bodyBox.max.y = Math.min(bodyBox.max.y, 2.48);
+    fireplaceBodyBox = bodyBox.clone();
+  }
+  if (fireplaceBasketGroup) {
+    const bBox = computeMeshOnlyBox3(fireplaceBasketGroup);
+    if (!bBox.isEmpty()) fireplaceBasketBox = bBox.clone();
+  }
+  if (fireplaceToolStandGroup) {
+    const tBox = computeMeshOnlyBox3(fireplaceToolStandGroup);
+    if (!tBox.isEmpty()) fireplaceToolsBox = tBox.clone();
+  }
+  fireplaceHitMeshes = [
+    createBoxHitMeshFromBox3(fireplaceBodyBox, 'fireplace'),
+    createBoxHitMeshFromBox3(fireplaceBasketBox, 'fireplace'),
+    createBoxHitMeshFromBox3(fireplaceToolsBox, 'fireplace')
+  ].filter(Boolean);
+
+  const combined = new THREE.Box3();
+  if (fireplaceBodyBox) {
+    const framedBody = fireplaceBodyBox.clone();
+    framedBody.max.y = Math.max(framedBody.max.y, 2.65);
+    combined.union(framedBody);
+  }
+  if (fireplaceBasketBox) combined.union(fireplaceBasketBox);
+  if (fireplaceToolsBox) combined.union(fireplaceToolsBox);
+  if (!combined.isEmpty()) fireplaceWorldBox = combined.clone();
+}
+
 function isRayOccludedByTreeCore(ray, maxDist) {
   // Kiểm tra nhanh tia có xuyên qua lõi đặc của cây thông Noel tại (0, 0) trước khi tới kệ sách hay không
   const o = ray.origin;
@@ -1102,7 +1193,7 @@ function clampFocusCameraPos(pos) {
 }
 
 function pickInteractive(event) {
-  if (!poodleFocusRoot && !coupleFocusRoots.length && !dogBedFocusRoot && !catFocusRoot && !bookshelfFocusRoot && !bookshelfHitMesh && !coatRackHitMeshes.length) {
+  if (!poodleFocusRoot && !coupleFocusRoots.length && !dogBedFocusRoot && !catFocusRoot && !bookshelfFocusRoot && !bookshelfHitMesh && !coatRackHitMeshes.length && !fireplaceHitMeshes.length) {
     return { kind: 'outside' };
   }
   const rect = renderer.domElement.getBoundingClientRect();
@@ -1182,6 +1273,23 @@ function pickInteractive(event) {
     coatRackHit = null;
   }
 
+  // 8. Kiểm tra cụm lò sưởi (3 hộp con khít sát: thân lò/kệ/2 tất, giá củi trái, bộ dụng cụ đồng phải)
+  let fireplaceHit = null;
+  if (fireplaceHitMeshes.length) {
+    const fHits = focusRaycaster.intersectObjects(fireplaceHitMeshes, false);
+    fireplaceHit = fHits.length ? fHits[0] : null;
+  }
+  if (fireplaceHit && isRayOccludedByTreeCore(focusRaycaster.ray, fireplaceHit.distance)) {
+    fireplaceHit = null;
+  }
+  if (fireplaceHit && floorPlantGroup) {
+    const plHits = focusRaycaster.intersectObject(floorPlantGroup, true);
+    const nearestPlant = plHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object));
+    if (nearestPlant && nearestPlant.distance <= fireplaceHit.distance + 0.05) {
+      fireplaceHit = null;
+    }
+  }
+
   const candidates = [];
   if (poodleHit) candidates.push({ kind: 'poodle', hit: poodleHit });
   if (coupleHit) candidates.push({ kind: 'couple', hit: coupleHit });
@@ -1189,6 +1297,7 @@ function pickInteractive(event) {
   if (catHit) candidates.push({ kind: 'cat', hit: catHit });
   if (bookshelfHit) candidates.push({ kind: 'bookshelf', hit: bookshelfHit });
   if (coatRackHit) candidates.push({ kind: 'coatRack', hit: coatRackHit });
+  if (fireplaceHit) candidates.push({ kind: 'fireplace', hit: fireplaceHit });
   candidates.sort((a, b) => a.hit.distance - b.hit.distance);
   let candidate = candidates[0] || null;
   if (poodleHit && coupleHit && poodleHit.distance <= coupleHit.distance + 0.35 &&
@@ -1211,17 +1320,20 @@ function enterOrSwitchFocus(nextId) {
   const isCat = nextId === 'cat' && catFocusRoot;
   const isBookshelf = nextId === 'bookshelf' && bookshelfFocusRoot;
   const isCoatRack = nextId === 'coatRack' && coatCornerRoots.length > 0;
-  const box = computeMeshOnlyBox3(
-    isPoodle
-      ? poodleFocusRoot
-      : (isDogBed
-        ? dogBedFocusRoot
-        : (isCat
-          ? catFocusRoot
-          : (isBookshelf
-            ? bookshelfFocusRoot
-            : (isCoatRack ? coatCornerRoots : coupleFocusRoots))))
-  );
+  const isFireplace = nextId === 'fireplace' && fireplaceWorldBox && !fireplaceWorldBox.isEmpty();
+  const box = isFireplace
+    ? fireplaceWorldBox.clone()
+    : computeMeshOnlyBox3(
+      isPoodle
+        ? poodleFocusRoot
+        : (isDogBed
+          ? dogBedFocusRoot
+          : (isCat
+            ? catFocusRoot
+            : (isBookshelf
+              ? bookshelfFocusRoot
+              : (isCoatRack ? coatCornerRoots : coupleFocusRoots))))
+    );
   if (box.isEmpty()) return;
 
   // Luôn khôi phục giới hạn OrbitControls gốc trước khi bay để transition không bị kẹp giữa đường
@@ -1379,6 +1491,64 @@ function enterOrSwitchFocus(nextId) {
       minPolar: COAT_RACK_MIN_POLAR,
       maxPolar: COAT_RACK_MAX_POLAR
     };
+  } else if (isFireplace) {
+    // Khung hình lệch nhẹ sang trái (+Z) để né tán cây thông bên phải (-Z) & thấy trọn giá củi trái -> bộ dụng cụ đồng phải
+    const isPortrait = camera.aspect < 1;
+    endTarget.set(
+      (fireplaceBodyBox ? fireplaceBodyBox.max.x : box.max.x) - 0.50,
+      isPortrait ? 1.16 : 1.24,
+      (box.min.z + box.max.z) * 0.5
+    );
+    const W = box.max.z - box.min.z;
+    const H = box.max.y - box.min.y;
+    const effD = 1.15;
+    const fillV = isPortrait ? 0.72 : 0.78;
+    const fillH = isPortrait ? 0.88 : 0.84;
+    const toolCornerX = fireplaceToolsBox ? fireplaceToolsBox.max.x : box.max.x;
+    const toolCornerZ = fireplaceToolsBox ? fireplaceToolsBox.min.z : box.min.z;
+    const computeFireplacePose = (yawDeg) => {
+      const yawRad = THREE.MathUtils.degToRad(yawDeg);
+      const viewDir = new THREE.Vector3(Math.cos(yawRad), 0, Math.sin(yawRad)).normalize();
+      const projW = Math.abs(viewDir.x) * W + Math.abs(viewDir.z) * effD;
+      const distV = (H * 0.5) / (tanHalfV * fillV);
+      const distH = (projW * 0.5) / (tanHalfH * fillH);
+      const d = Math.max(controls.minDistance + 0.25, Math.max(distV, distH) + 0.55);
+      const pos = endTarget.clone().addScaledVector(viewDir, d);
+      pos.y = endTarget.y + (isPortrait ? 0.32 : 0.24);
+      clampFocusCameraPos(pos);
+      return { viewDir, dist: d, pos };
+    };
+    let chosenPose = computeFireplacePose(15);
+    for (let yawDeg = 15; yawDeg <= 34; yawDeg += 2) {
+      const pose = computeFireplacePose(yawDeg);
+      const rightExtRad = THREE.MathUtils.degToRad(yawDeg - 21);
+      const rightExtDir = new THREE.Vector3(Math.cos(rightExtRad), 0, Math.sin(rightExtRad)).normalize();
+      const rightExtPos = endTarget.clone().addScaledVector(rightExtDir, pose.dist);
+      clampFocusCameraPos(rightExtPos);
+      const leftExtRad = THREE.MathUtils.degToRad(yawDeg + 21);
+      const leftExtDir = new THREE.Vector3(Math.cos(leftExtRad), 0, Math.sin(leftExtRad)).normalize();
+      const leftExtPos = endTarget.clone().addScaledVector(leftExtDir, pose.dist);
+      const baseTreeDist = Math.hypot(pose.pos.x, pose.pos.z);
+      const baseSightTree = distPointToSegment2D(0, 0, pose.pos.x, pose.pos.z, toolCornerX, toolCornerZ);
+      const rightTreeDist = Math.hypot(rightExtPos.x, rightExtPos.z);
+      const rightSightTree = distPointToSegment2D(0, 0, rightExtPos.x, rightExtPos.z, toolCornerX, toolCornerZ);
+      const leftInRoom = leftExtPos.z <= ROOM_CAM_MAX_Z - 0.15 && leftExtPos.x >= ROOM_CAM_MIN_X + 0.15;
+      chosenPose = pose;
+      if (baseTreeDist >= 2.80 && baseSightTree >= 2.65 && rightTreeDist >= 2.75 && rightSightTree >= 2.45 && leftInRoom) {
+        break;
+      }
+    }
+    dist = chosenPose.dist;
+    endPos = chosenPose.pos;
+    pendingFrontOrbit = {
+      focusId: 'fireplace',
+      camPos: endPos.clone(),
+      target: endTarget.clone(),
+      dist: endPos.distanceTo(endTarget),
+      halfSpanRad: FIREPLACE_AZIMUTH_HALF_SPAN,
+      minPolar: FIREPLACE_MIN_POLAR,
+      maxPolar: FIREPLACE_MAX_POLAR
+    };
   } else {
     // Khung hình chân dung ấm áp bao trọn cặp đôi + bé Poodle trên đùi
     endTarget.y += size.y * 0.06;
@@ -1470,7 +1640,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
 
   const res = pickInteractive(event);
   if (res.kind === 'legacy' || res.kind === 'ignore') return;
-  if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf' || res.kind === 'coatRack') {
+  if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf' || res.kind === 'coatRack' || res.kind === 'fireplace') {
     // Điểm mở rộng về sau: tương tác chọn riêng từng cuốn sách (3 để sau)
     if (res.kind === currentFocus) {
       exitFocus();
@@ -1503,7 +1673,7 @@ renderer.domElement.addEventListener('pointermove', (event) => {
   }
   if (renderer.domElement.style.cursor === '') {
     const res = pickInteractive(event);
-    if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf' || res.kind === 'coatRack') {
+    if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf' || res.kind === 'coatRack' || res.kind === 'fireplace') {
       renderer.domElement.style.cursor = 'pointer';
     }
   }
