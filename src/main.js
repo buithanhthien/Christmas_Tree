@@ -97,10 +97,43 @@ controls.maxPolarAngle = MAX_UPWARD_POLAR_ANGLE;
 controls.minDistance = 0.62;
 controls.maxDistance = nearestWallDistance - 1.1;
 
+const defaultOrbitLimits = Object.freeze({
+  minAzimuthAngle: controls.minAzimuthAngle,
+  maxAzimuthAngle: controls.maxAzimuthAngle,
+  minPolarAngle: controls.minPolarAngle,
+  maxPolarAngle: MAX_UPWARD_POLAR_ANGLE,
+  maxDistance: controls.maxDistance
+});
+const BOOKSHELF_AZIMUTH_HALF_SPAN = THREE.MathUtils.degToRad(20);
+const BOOKSHELF_MIN_POLAR = THREE.MathUtils.degToRad(65);
+const BOOKSHELF_MAX_POLAR = THREE.MathUtils.degToRad(105);
+let bookshelfOrbitLimitsActive = false;
+
 function syncSafeOrbitPolarLimit() {
   const dist = camera.position.distanceTo(controls.target);
   const safeCos = clamp((MIN_CAMERA_FLOOR_Y - controls.target.y) / Math.max(dist, 0.001), -1, 0);
-  controls.maxPolarAngle = Math.min(MAX_UPWARD_POLAR_ANGLE, Math.acos(safeCos));
+  const activeMaxPolar = bookshelfOrbitLimitsActive ? BOOKSHELF_MAX_POLAR : MAX_UPWARD_POLAR_ANGLE;
+  controls.maxPolarAngle = Math.min(activeMaxPolar, Math.acos(safeCos));
+}
+
+function restoreDefaultOrbitLimits() {
+  bookshelfOrbitLimitsActive = false;
+  controls.minAzimuthAngle = defaultOrbitLimits.minAzimuthAngle;
+  controls.maxAzimuthAngle = defaultOrbitLimits.maxAzimuthAngle;
+  controls.minPolarAngle = defaultOrbitLimits.minPolarAngle;
+  controls.maxDistance = defaultOrbitLimits.maxDistance;
+  syncSafeOrbitPolarLimit();
+}
+
+function applyBookshelfOrbitLimits(baseCamPos, target, baseDist) {
+  const baseAzimuth = Math.atan2(baseCamPos.x - target.x, baseCamPos.z - target.z);
+  // Three.js r160 OrbitControls chấp nhận khoảng [min, max] trong [-2π, 2π] (tự xử lý wrap ±π)
+  controls.minAzimuthAngle = baseAzimuth - BOOKSHELF_AZIMUTH_HALF_SPAN;
+  controls.maxAzimuthAngle = baseAzimuth + BOOKSHELF_AZIMUTH_HALF_SPAN;
+  controls.minPolarAngle = BOOKSHELF_MIN_POLAR;
+  controls.maxDistance = Math.max(defaultOrbitLimits.maxDistance, baseDist * 1.35);
+  bookshelfOrbitLimitsActive = true;
+  syncSafeOrbitPolarLimit();
 }
 
 function clampCameraInRoom() {
@@ -156,7 +189,8 @@ let currentFocus = null;        // null | 'couple' | 'poodle'
 let focusAnchor = null;         // { camPos: THREE.Vector3, target: THREE.Vector3 } | null (kiểm tra drift)
 let isReturningToOrigin = false;
 let focusArrived = false;       // Chỉ bật kiểm tra drift sau khi camera đã bay tới focusAnchor
-let pendingReturnOrigin = null; // Giữ tạm originView qua pointerdown 'start' (<= 400ms) nếu user bấm ngay Couple/Poodle/dogBed/cat giữa lúc đang bay lùi
+let pendingReturnOrigin = null; // Giữ tạm originView qua pointerdown 'start' (<= 400ms) nếu user bấm ngay Couple/Poodle/dogBed/cat/bookshelf giữa lúc đang bay lùi
+let pendingBookshelfOrbit = null; // { camPos, target, dist } — chỉ áp giới hạn ±20° SAU KHI bay tới kệ sách
 let focusPointerDown = null;
 let isUserDraggingControls = false;
 const _catPosPrev = new THREE.Vector3();
@@ -172,6 +206,8 @@ function resetFocusState() {
   isReturningToOrigin = false;
   focusArrived = false;
   pendingReturnOrigin = null;
+  pendingBookshelfOrbit = null;
+  restoreDefaultOrbitLimits();
 }
 
 function cancelFocusTransition(fromWheel = false) {
@@ -191,9 +227,12 @@ function cancelFocusTransition(fromWheel = false) {
     currentFocus = null;
     focusAnchor = null;
     focusArrived = false;
+    pendingBookshelfOrbit = null;
+    restoreDefaultOrbitLimits();
     return;
   }
   focusTransition = null;
+  pendingBookshelfOrbit = null;
   if (fromWheel) pendingReturnOrigin = null;
 }
 
@@ -207,6 +246,8 @@ function checkFocusDrift() {
     focusAnchor = null;
     isReturningToOrigin = false;
     focusArrived = false;
+    pendingBookshelfOrbit = null;
+    restoreDefaultOrbitLimits();
   }
 }
 
@@ -339,6 +380,7 @@ let doorHitbox = null;
 let doorSnowPoints = null;
 let doorSnowUniforms = null;
 let doorLightDecal = null;
+let bookcase = null;
 
 Object.assign(ctx, {
   SAFE_CABINET,
@@ -391,7 +433,8 @@ const {
   doorHitbox,
   doorSnowPoints,
   doorSnowUniforms,
-  doorLightDecal
+  doorLightDecal,
+  bookcase
 } = buildLivingRoomFurniture(ctx));
 
 ({
@@ -850,6 +893,24 @@ const poodleFocusRoot = femaleAnimEntry?.poodle?.group || null;
 const coupleFocusRoots = sofaCoupleAnim.map((c) => c.person).filter(Boolean);
 const dogBedFocusRoot = dogBed.group;
 const catFocusRoot = walkingCat.group;
+function resolveBookshelfRoot() {
+  if (bookcase) return bookcase;
+  let found = null;
+  if (cabinRoom) {
+    cabinRoom.traverse((obj) => {
+      if (found || !obj.isGroup) return;
+      if (Math.abs(obj.position.x - 9.42) < 0.25 && Math.abs(obj.position.z - 0.45) < 0.25 && obj.children.length >= 6) {
+        found = obj;
+      }
+    });
+  }
+  return found;
+}
+
+const bookshelfFocusRoot = resolveBookshelfRoot();
+let bookshelfWorldBox = null;
+let bookshelfHitMesh = null;
+const _bookshelfHitPt = new THREE.Vector3();
 
 function isObjectHierarchyVisible(obj) {
   let cur = obj;
@@ -878,7 +939,14 @@ function computeMeshOnlyBox3(roots) {
     if (!root) continue;
     root.updateWorldMatrix(true, true);
     root.traverse((child) => {
-      if (!child.isMesh || child.isSprite || !child.geometry || !isObjectHierarchyVisible(child)) return;
+      if (!child.isMesh || child.isSprite || child.userData?.isRaycastProxy || !child.geometry || !isObjectHierarchyVisible(child)) return;
+      if (child.isInstancedMesh) {
+        if (!child.boundingBox) child.computeBoundingBox();
+        if (!child.boundingBox) return;
+        tmpBox.copy(child.boundingBox).applyMatrix4(child.matrixWorld);
+        box.union(tmpBox);
+        return;
+      }
       if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
       if (!child.geometry.boundingBox) return;
       tmpBox.copy(child.geometry.boundingBox).applyMatrix4(child.matrixWorld);
@@ -886,6 +954,56 @@ function computeMeshOnlyBox3(roots) {
     });
   }
   return box;
+}
+
+if (bookshelfFocusRoot) {
+  bookshelfFocusRoot.updateWorldMatrix(true, true);
+  const bInitBox = computeMeshOnlyBox3(bookshelfFocusRoot);
+  if (!bInitBox.isEmpty()) {
+    bookshelfWorldBox = bInitBox.clone();
+    const bInitSize = bInitBox.getSize(new THREE.Vector3());
+    const bInitCenter = bInitBox.getCenter(new THREE.Vector3());
+    bookshelfHitMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(bInitSize.x, bInitSize.y, bInitSize.z),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        colorWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    bookshelfHitMesh.visible = true;
+    bookshelfHitMesh.userData.isRaycastProxy = true;
+    bookshelfHitMesh.userData.focusId = 'bookshelf';
+    bookshelfHitMesh.position.copy(bInitCenter);
+    scene.add(bookshelfHitMesh);
+    bookshelfHitMesh.updateMatrixWorld(true);
+  }
+}
+
+function isRayOccludedByTreeCore(ray, maxDist) {
+  // Kiểm tra nhanh tia có xuyên qua lõi đặc của cây thông Noel tại (0, 0) trước khi tới kệ sách hay không
+  const o = ray.origin;
+  const d = ray.direction;
+  const horizSq = d.x * d.x + d.z * d.z;
+  if (horizSq < 1e-6) return false;
+  const tClosest = clamp(-(o.x * d.x + o.z * d.z) / horizSq, 0.05, Math.max(0.05, maxDist - 0.15));
+  const px = o.x + d.x * tClosest;
+  const py = o.y + d.y * tClosest;
+  const pz = o.z + d.z * tClosest;
+  if (py < CONFIG.foliageStartY || py > CONFIG.treeHeight) return false;
+  const frac = (py - CONFIG.foliageStartY) / Math.max(CONFIG.treeHeight - CONFIG.foliageStartY, 0.01);
+  const coreRadius = CONFIG.baseRadius * 0.72 * (1 - frac);
+  return Math.hypot(px, pz) < coreRadius;
+}
+
+function distPointToSegment2D(px, pz, ax, az, bx, bz) {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  const t = lenSq > 1e-6 ? clamp(((px - ax) * abx + (pz - az) * abz) / lenSq, 0, 1) : 0;
+  return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
 }
 
 function getLegacyInteractiveObjects() {
@@ -911,8 +1029,10 @@ function clampFocusCameraPos(pos) {
   return pos;
 }
 
-function raycastFocusResult(event) {
-  if (!poodleFocusRoot && !coupleFocusRoots.length && !dogBedFocusRoot && !catFocusRoot) return { kind: 'outside' };
+function pickInteractive(event) {
+  if (!poodleFocusRoot && !coupleFocusRoots.length && !dogBedFocusRoot && !catFocusRoot && !bookshelfFocusRoot && !bookshelfHitMesh) {
+    return { kind: 'outside' };
+  }
   const rect = renderer.domElement.getBoundingClientRect();
   focusPointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
   focusPointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -956,13 +1076,38 @@ function raycastFocusResult(event) {
     catHit = kHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
   }
 
-  const candidate = poodleHit
-    ? { kind: 'poodle', hit: poodleHit }
-    : (coupleHit
-      ? { kind: 'couple', hit: coupleHit }
-      : (dogBedHit
-        ? { kind: 'dogBed', hit: dogBedHit }
-        : (catHit ? { kind: 'cat', hit: catHit } : null)));
+  // 6. Kiểm tra kệ sách 4 tầng bên tường phải (bookshelfHitMesh -> intersectBox -> mesh fallback, chặn xuyên lõi cây thông)
+  let bookshelfHit = null;
+  if (bookshelfHitMesh) {
+    const sHits = focusRaycaster.intersectObject(bookshelfHitMesh, false);
+    bookshelfHit = sHits.length ? sHits[0] : null;
+  }
+  if (!bookshelfHit && bookshelfWorldBox) {
+    const pt = focusRaycaster.ray.intersectBox(bookshelfWorldBox, _bookshelfHitPt);
+    if (pt) {
+      bookshelfHit = { distance: focusRaycaster.ray.origin.distanceTo(pt), point: pt };
+    }
+  }
+  if (!bookshelfHit && bookshelfFocusRoot) {
+    const sHits = focusRaycaster.intersectObject(bookshelfFocusRoot, true);
+    bookshelfHit = sHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
+  }
+  if (bookshelfHit && isRayOccludedByTreeCore(focusRaycaster.ray, bookshelfHit.distance)) {
+    bookshelfHit = null;
+  }
+
+  const candidates = [];
+  if (poodleHit) candidates.push({ kind: 'poodle', hit: poodleHit });
+  if (coupleHit) candidates.push({ kind: 'couple', hit: coupleHit });
+  if (dogBedHit) candidates.push({ kind: 'dogBed', hit: dogBedHit });
+  if (catHit) candidates.push({ kind: 'cat', hit: catHit });
+  if (bookshelfHit) candidates.push({ kind: 'bookshelf', hit: bookshelfHit });
+  candidates.sort((a, b) => a.hit.distance - b.hit.distance);
+  let candidate = candidates[0] || null;
+  if (poodleHit && coupleHit && poodleHit.distance <= coupleHit.distance + 0.35 &&
+      (!candidate || candidate.kind === 'couple')) {
+    candidate = { kind: 'poodle', hit: poodleHit };
+  }
   if (candidate) {
     if (nearestLegacyDist <= candidate.hit.distance) return { kind: 'legacy' };
     return { kind: candidate.kind };
@@ -976,12 +1121,19 @@ function enterOrSwitchFocus(nextId) {
   const isPoodle = nextId === 'poodle' && poodleFocusRoot;
   const isDogBed = nextId === 'dogBed' && dogBedFocusRoot;
   const isCat = nextId === 'cat' && catFocusRoot;
+  const isBookshelf = nextId === 'bookshelf' && bookshelfFocusRoot;
   const box = computeMeshOnlyBox3(
-    isPoodle ? poodleFocusRoot : (isDogBed ? dogBedFocusRoot : (isCat ? catFocusRoot : coupleFocusRoots))
+    isPoodle
+      ? poodleFocusRoot
+      : (isDogBed ? dogBedFocusRoot : (isCat ? catFocusRoot : (isBookshelf ? bookshelfFocusRoot : coupleFocusRoots)))
   );
   if (box.isEmpty()) return;
 
-  // Chỉ chụp originView đúng 1 lần khi đi từ góc tự do (không ghi đè khi chuyển giữa couple/poodle/dogBed/cat hoặc bấm lúc đang bay dở)
+  // Luôn khôi phục giới hạn OrbitControls gốc trước khi bay để transition không bị kẹp giữa đường
+  pendingBookshelfOrbit = null;
+  restoreDefaultOrbitLimits();
+
+  // Chỉ chụp originView đúng 1 lần khi đi từ góc tự do (không ghi đè khi chuyển giữa couple/poodle/dogBed/cat/bookshelf hoặc bấm lúc đang bay dở)
   if (originView === null) {
     if (pendingReturnOrigin && performance.now() - pendingReturnOrigin.time <= 400) {
       originView = {
@@ -1012,7 +1164,7 @@ function enterOrSwitchFocus(nextId) {
 
   const vFov = THREE.MathUtils.degToRad(camera.fov);
   const tanHalfV = Math.tan(vFov * 0.5);
-  const tanHalfH = tanHalfV * Math.max(camera.aspect, 0.45);
+  const tanHalfH = tanHalfV * Math.max(camera.aspect, 0.35);
 
   const endTarget = center.clone();
   let dist;
@@ -1056,6 +1208,45 @@ function enterOrSwitchFocus(nextId) {
     const elevRad = THREE.MathUtils.degToRad(22);
     endPos = endTarget.clone().addScaledVector(viewDir, dist * Math.cos(elevRad));
     endPos.y = endTarget.y + dist * Math.sin(elevRad);
+  } else if (isBookshelf) {
+    // Khung hình chính diện kệ sách 4 tầng (cả chậu cây & chồng sách nóc xuống tận chân kệ) — tự tương thích desktop 16:9 & mobile dọc
+    const W = size.z;
+    const H = size.y;
+    const D = size.x;
+    const fillV = 0.78;
+    const fillH = 0.80;
+    const distV = (H * 0.5) / (tanHalfV * fillV);
+    const distH = (W * 0.5) / (tanHalfH * fillH);
+    dist = Math.max(controls.minDistance + 0.2, Math.max(distV, distH) + D * 0.5);
+
+    const frontDir = new THREE.Vector3(-1, 0, 0);
+    const leftCornerX = box.min.x;
+    const leftCornerZ = box.min.z;
+    let bestDir = frontDir.clone();
+    let bestPos = endTarget.clone().addScaledVector(bestDir, dist);
+    bestPos.y = endTarget.y + 0.04 * H;
+    clampFocusCameraPos(bestPos);
+
+    // Né tán cây thông Noel (tại (0, 0), bán kính ~2.24) nếu góc nhìn bị chắn mép/chân trái kệ (đặc biệt trên viewport dọc)
+    const maxAvoidRad = THREE.MathUtils.degToRad(40);
+    const stepRad = THREE.MathUtils.degToRad(4);
+    for (let yawAvoid = 0; yawAvoid <= maxAvoidRad + 1e-4; yawAvoid += stepRad) {
+      const tryDir = new THREE.Vector3(-Math.cos(yawAvoid), 0, Math.sin(yawAvoid)).normalize();
+      const tryPos = endTarget.clone().addScaledVector(tryDir, dist);
+      tryPos.y = endTarget.y + 0.04 * H;
+      clampFocusCameraPos(tryPos);
+      const treeCamDist = Math.hypot(tryPos.x, tryPos.z);
+      const sightDistToTree = distPointToSegment2D(0, 0, tryPos.x, tryPos.z, leftCornerX, leftCornerZ);
+      bestDir = tryDir;
+      bestPos = tryPos;
+      if (treeCamDist >= 2.65 && sightDistToTree >= 2.40) break;
+    }
+    endPos = bestPos;
+    pendingBookshelfOrbit = {
+      camPos: endPos.clone(),
+      target: endTarget.clone(),
+      dist: endPos.distanceTo(endTarget)
+    };
   } else {
     // Khung hình chân dung ấm áp bao trọn cặp đôi + bé Poodle trên đùi
     endTarget.y += size.y * 0.06;
@@ -1087,6 +1278,8 @@ function enterOrSwitchFocus(nextId) {
 function exitFocus() {
   if (originView === null || isReturningToOrigin) return false;
   pendingReturnOrigin = null;
+  pendingBookshelfOrbit = null;
+  restoreDefaultOrbitLimits();
   const endPos = clampFocusCameraPos(originView.camPos.clone());
   const endTarget = originView.target.clone();
 
@@ -1107,6 +1300,7 @@ function exitFocus() {
 }
 
 renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
   activeFocusPointers.set(event.pointerId, true);
   if (activeFocusPointers.size >= 2 || event.button !== 0 ||
       albumFeature.isAlbumOpen() || letterFeature.isLetterOpen() ||
@@ -1132,7 +1326,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
 
   const moveDist = Math.hypot(event.clientX - start.x, event.clientY - start.y);
   const elapsedMs = performance.now() - start.time;
-  if (moveDist > 6 || elapsedMs > 350) {
+  if (moveDist > 10 || elapsedMs > 500) {
     pendingReturnOrigin = null;
     return;
   }
@@ -1142,9 +1336,10 @@ renderer.domElement.addEventListener('pointerup', (event) => {
     return;
   }
 
-  const res = raycastFocusResult(event);
+  const res = pickInteractive(event);
   if (res.kind === 'legacy' || res.kind === 'ignore') return;
-  if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat') {
+  if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf') {
+    // Điểm mở rộng về sau: tương tác chọn riêng từng cuốn sách (3 để sau)
     if (res.kind === currentFocus) {
       exitFocus();
     } else {
@@ -1163,6 +1358,11 @@ renderer.domElement.addEventListener('pointercancel', (event) => {
   focusPointerDown = null;
 });
 
+window.addEventListener('pointerup', (e) => { activeFocusPointers.delete(e.pointerId); });
+window.addEventListener('pointercancel', (e) => { activeFocusPointers.delete(e.pointerId); });
+window.addEventListener('blur', () => { activeFocusPointers.clear(); focusPointerDown = null; });
+window.addEventListener('contextmenu', () => { activeFocusPointers.clear(); focusPointerDown = null; });
+
 renderer.domElement.addEventListener('pointermove', (event) => {
   if (event.buttons !== 0 || activeFocusPointers.size > 0 ||
       albumFeature.isAlbumOpen() || letterFeature.isLetterOpen() ||
@@ -1170,8 +1370,8 @@ renderer.domElement.addEventListener('pointermove', (event) => {
     return;
   }
   if (renderer.domElement.style.cursor === '') {
-    const res = raycastFocusResult(event);
-    if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat') {
+    const res = pickInteractive(event);
+    if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf') {
       renderer.domElement.style.cursor = 'pointer';
     }
   }
@@ -1402,8 +1602,14 @@ function frame() {
           isReturningToOrigin = false;
           originView = null;
           focusArrived = false;
+          pendingBookshelfOrbit = null;
+          restoreDefaultOrbitLimits();
         } else if (currentFocus !== null) {
           focusArrived = true;
+          if (currentFocus === 'bookshelf' && pendingBookshelfOrbit) {
+            applyBookshelfOrbitLimits(pendingBookshelfOrbit.camPos, pendingBookshelfOrbit.target, pendingBookshelfOrbit.dist);
+            pendingBookshelfOrbit = null;
+          }
         }
         controls.update();
       }
