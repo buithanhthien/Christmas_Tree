@@ -1949,147 +1949,1028 @@ export function buildLivingRoomFurniture(ctx) {
     const hookLeftBeanie = addRackHook(2.29, Math.PI + 0.62, 0.22, 0.06);
     const hookRightBeanie = addRackHook(2.29, Math.PI - 0.62, 0.22, 0.06);
 
-    // 2) Bộ đôi áo khoác đỏ đô (chồng lớn/dài hơn ~18%, vợ nhỏ/gọn hơn)
-    const createCoatMesh = (scaleW, scaleH, colorHex, collarHex) => {
+    // Tọa độ chính xác cổ chốt đồng (t = 0.80 phía sau bi tròn đầu chốt, bán kính thanh r = 0.015)
+    const getHookNeckPos = (y, angleY, reach, rise, t = 0.80) => {
+      const localCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.03, 0, 0),
+        new THREE.Vector3(reach * 0.55, rise * 0.28, 0),
+        new THREE.Vector3(reach, rise, 0)
+      ]);
+      const p = localCurve.getPoint(t);
+      return new THREE.Vector3(Math.cos(angleY) * p.x, y + p.y, Math.sin(angleY) * p.x);
+    };
+    const getHookFrame = (y, angleY, reach, rise, t = 0.72) => {
+      const localCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.03, 0, 0),
+        new THREE.Vector3(reach * 0.55, rise * 0.28, 0),
+        new THREE.Vector3(reach, rise, 0)
+      ]);
+      const p = localCurve.getPoint(t);
+      const tan = localCurve.getTangent(t).normalize();
+      const cosA = Math.cos(angleY);
+      const sinA = Math.sin(angleY);
+      // rotation.y = -angleY maps local (x, y, z) -> (x*cosA, y, x*sinA)
+      const pos = new THREE.Vector3(cosA * p.x, y + p.y, sinA * p.x);
+      const axis = new THREE.Vector3(cosA * tan.x, tan.y, sinA * tan.x).normalize();
+      const up = new THREE.Vector3(0, 1, 0).addScaledVector(axis, -axis.y).normalize();
+      const perp = new THREE.Vector3().crossVectors(up, axis).normalize();
+      return { pos, axis, up, perp };
+    };
+    const leftCoatNeck = getHookNeckPos(1.94, Math.PI + 0.96, 0.30, 0.07, 0.82);
+    const rightCoatNeck = getHookNeckPos(1.94, Math.PI - 0.96, 0.30, 0.07, 0.82);
+    const leftScarfFrame = getHookFrame(1.96, Math.PI + 0.44, 0.29, 0.06, 0.72);
+    const rightScarfFrame = getHookFrame(1.96, Math.PI - 0.44, 0.29, 0.06, 0.72);
+
+    // --- Texture procedural 512×512 cho vải dạ nỉ (wool coat) & len đan gân (ribbed knit scarf) ---
+    const createWoolCoatTextures = (seed = 6203) => {
+      const size = 512;
+      const cC = document.createElement('canvas'); cC.width = cC.height = size;
+      const bC = document.createElement('canvas'); bC.width = bC.height = size;
+      const rC = document.createElement('canvas'); rC.width = rC.height = size;
+      const cCtx = cC.getContext('2d');
+      const bCtx = bC.getContext('2d');
+      const rCtx = rC.getContext('2d');
+      const rng = createSeededRandom(seed);
+      cCtx.fillStyle = '#ece6e4';
+      cCtx.fillRect(0, 0, size, size);
+      bCtx.fillStyle = '#808080';
+      bCtx.fillRect(0, 0, size, size);
+      rCtx.fillStyle = '#eaeaea';
+      rCtx.fillRect(0, 0, size, size);
+      // Sợi dạ chéo dệt twill mịn + xù nhẹ
+      for (let i = -size; i < size * 2; i += 6) {
+        cCtx.strokeStyle = (Math.floor(i / 6) % 2 === 0) ? 'rgba(255,250,248,0.08)' : 'rgba(40,22,26,0.09)';
+        cCtx.lineWidth = 2;
+        cCtx.beginPath();
+        cCtx.moveTo(i, 0);
+        cCtx.lineTo(i + size * 0.5, size);
+        cCtx.stroke();
+        bCtx.strokeStyle = (Math.floor(i / 6) % 2 === 0) ? 'rgba(215,215,215,0.22)' : 'rgba(55,55,55,0.22)';
+        bCtx.lineWidth = 2;
+        bCtx.beginPath();
+        bCtx.moveTo(i, 0);
+        bCtx.lineTo(i + size * 0.5, size);
+        bCtx.stroke();
+      }
+      for (let i = 0; i < 6500; i++) {
+        const x = rng() * size;
+        const y = rng() * size;
+        const w = 1 + rng() * 3.5;
+        const h = 1 + rng() * 2.0;
+        const bright = rng() > 0.5;
+        cCtx.fillStyle = bright ? 'rgba(255,244,240,0.06)' : 'rgba(30,14,18,0.08)';
+        cCtx.fillRect(x, y, w, h);
+        bCtx.fillStyle = bright ? 'rgba(225,225,225,0.24)' : 'rgba(45,45,45,0.24)';
+        bCtx.fillRect(x, y, w, h);
+        rCtx.fillStyle = bright ? 'rgba(250,250,250,0.18)' : 'rgba(210,210,210,0.18)';
+        rCtx.fillRect(x, y, w, h);
+      }
+      const makeTex = (canvas, isColor) => {
+        const t = new THREE.CanvasTexture(canvas);
+        if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(2.5, 3.0);
+        return t;
+      };
+      return { map: makeTex(cC, true), bumpMap: makeTex(bC, false), roughnessMap: makeTex(rC, false) };
+    };
+
+    const createRibbedKnitTextures = (seed, baseHex, ribDarkHex, ribLightHex) => {
+      const size = 512;
+      const cC = document.createElement('canvas'); cC.width = cC.height = size;
+      const bC = document.createElement('canvas'); bC.width = bC.height = size;
+      const rC = document.createElement('canvas'); rC.width = rC.height = size;
+      const cCtx = cC.getContext('2d');
+      const bCtx = bC.getContext('2d');
+      const rCtx = rC.getContext('2d');
+      const rng = createSeededRandom(seed);
+      cCtx.fillStyle = baseHex;
+      cCtx.fillRect(0, 0, size, size);
+      bCtx.fillStyle = '#686868';
+      bCtx.fillRect(0, 0, size, size);
+      rCtx.fillStyle = '#efefef';
+      rCtx.fillRect(0, 0, size, size);
+      const ribCount = 16;
+      const ribW = size / ribCount;
+      for (let i = 0; i < ribCount; i++) {
+        const x0 = i * ribW;
+        // Rãnh gân dọc (tối) & sống gân nổi (sáng)
+        const gC = cCtx.createLinearGradient(x0, 0, x0 + ribW, 0);
+        gC.addColorStop(0.0, ribDarkHex);
+        gC.addColorStop(0.32, baseHex);
+        gC.addColorStop(0.55, ribLightHex);
+        gC.addColorStop(0.78, baseHex);
+        gC.addColorStop(1.0, ribDarkHex);
+        cCtx.fillStyle = gC;
+        cCtx.fillRect(x0, 0, ribW, size);
+
+        const gB = bCtx.createLinearGradient(x0, 0, x0 + ribW, 0);
+        gB.addColorStop(0.0, '#2c2c2c');
+        gB.addColorStop(0.5, '#d8d8d8');
+        gB.addColorStop(1.0, '#2c2c2c');
+        bCtx.fillStyle = gB;
+        bCtx.fillRect(x0, 0, ribW, size);
+
+        // Mũi len chữ V dọc theo từng cột gân
+        const stitchH = 16;
+        for (let y = 0; y < size; y += stitchH) {
+          cCtx.strokeStyle = 'rgba(20,12,10,0.16)';
+          cCtx.lineWidth = 1.6;
+          cCtx.beginPath();
+          cCtx.moveTo(x0 + ribW * 0.22, y + 3);
+          cCtx.lineTo(x0 + ribW * 0.5, y + stitchH * 0.85);
+          cCtx.lineTo(x0 + ribW * 0.78, y + 3);
+          cCtx.stroke();
+          bCtx.strokeStyle = 'rgba(255,255,255,0.22)';
+          bCtx.lineWidth = 2.2;
+          bCtx.beginPath();
+          bCtx.moveTo(x0 + ribW * 0.26, y + 2);
+          bCtx.lineTo(x0 + ribW * 0.5, y + stitchH * 0.78);
+          bCtx.lineTo(x0 + ribW * 0.74, y + 2);
+          bCtx.stroke();
+        }
+      }
+      for (let i = 0; i < 3200; i++) {
+        const x = rng() * size;
+        const y = rng() * size;
+        const bright = rng() > 0.5;
+        cCtx.fillStyle = bright ? 'rgba(255,248,236,0.06)' : 'rgba(25,14,12,0.08)';
+        cCtx.fillRect(x, y, 2, 2);
+        rCtx.fillStyle = bright ? 'rgba(255,255,255,0.14)' : 'rgba(218,218,218,0.16)';
+        rCtx.fillRect(x, y, 3, 2);
+      }
+      const makeTex = (canvas, isColor) => {
+        const t = new THREE.CanvasTexture(canvas);
+        if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(1.5, 4.5);
+        return t;
+      };
+      return { map: makeTex(cC, true), bumpMap: makeTex(bC, false), roughnessMap: makeTex(rC, false) };
+    };
+
+    const woolCoatTex = createWoolCoatTextures(6203);
+    const coatWoolMat = new THREE.MeshPhysicalMaterial({
+      map: woolCoatTex.map,
+      bumpMap: woolCoatTex.bumpMap,
+      bumpScale: 0.012,
+      roughnessMap: woolCoatTex.roughnessMap,
+      color: '#722F37',
+      emissive: '#5a2228',
+      emissiveIntensity: 0.25,
+      roughness: 0.92,
+      metalness: 0,
+      sheen: 0.28,
+      sheenRoughness: 0.82,
+      sheenColor: new THREE.Color('#9c4c56'),
+      vertexColors: true
+    });
+    coatWoolMat.userData.coatLightRole = 'coat_wool';
+
+    const coatLiningMat = new THREE.MeshStandardMaterial({
+      color: '#3a141a',
+      emissive: '#381218',
+      emissiveIntensity: 0.10,
+      roughness: 0.95,
+      metalness: 0,
+      vertexColors: true
+    });
+    coatLiningMat.userData.coatLightRole = 'coat_lining';
+
+    const coatButtonMat = new THREE.MeshStandardMaterial({
+      color: '#2e1b16',
+      emissive: '#422c1d',
+      emissiveIntensity: 0.14,
+      roughness: 0.48,
+      metalness: 0.22
+    });
+    coatButtonMat.userData.coatLightRole = 'coat_button';
+
+    const hangerWoodMat = new THREE.MeshStandardMaterial({
+      map: furnitureTextures.woodTexture,
+      color: '#8c5d38',
+      emissive: '#4a321f',
+      emissiveIntensity: 0.20,
+      roughness: 0.62,
+      metalness: 0.04
+    });
+    hangerWoodMat.userData.coatLightRole = 'hanger_wood';
+
+    const hangerMetalMat = new THREE.MeshStandardMaterial({
+      color: '#958468',
+      emissive: '#3d3528',
+      emissiveIntensity: 0.08,
+      roughness: 0.36,
+      metalness: 0.84
+    });
+    hangerMetalMat.userData.coatLightRole = 'hanger_metal';
+
+    const creamKnitTex = createRibbedKnitTextures(7411, '#e5d6bb', '#b8a586', '#f4ead6');
+    const creamScarfMat = new THREE.MeshPhysicalMaterial({
+      map: creamKnitTex.map,
+      bumpMap: creamKnitTex.bumpMap,
+      bumpScale: 0.015,
+      roughnessMap: creamKnitTex.roughnessMap,
+      color: '#e5d6bb',
+      emissive: '#5c472c',
+      emissiveIntensity: 0.24,
+      roughness: 0.94,
+      metalness: 0,
+      sheen: 0.22,
+      sheenRoughness: 0.88,
+      sheenColor: new THREE.Color('#f7eedb'),
+      vertexColors: true
+    });
+    creamScarfMat.userData.coatLightRole = 'scarf_cream';
+
+    const burgundyKnitTex = createRibbedKnitTextures(7489, '#8e3c46', '#5a222a', '#b65e69');
+    const burgundyScarfMat = new THREE.MeshPhysicalMaterial({
+      map: burgundyKnitTex.map,
+      bumpMap: burgundyKnitTex.bumpMap,
+      bumpScale: 0.018,
+      roughnessMap: burgundyKnitTex.roughnessMap,
+      color: '#96404a',
+      emissive: '#662830',
+      emissiveIntensity: 0.29,
+      roughness: 0.92,
+      metalness: 0,
+      sheen: 0.34,
+      sheenRoughness: 0.80,
+      sheenColor: new THREE.Color('#c4707a'),
+      vertexColors: true
+    });
+    burgundyScarfMat.userData.coatLightRole = 'scarf_burgundy';
+
+    const creamFringeMat = new THREE.MeshStandardMaterial({
+      color: '#dfd0b4',
+      emissive: '#5c472c',
+      emissiveIntensity: 0.22,
+      roughness: 0.94,
+      metalness: 0
+    });
+    creamFringeMat.userData.coatLightRole = 'scarf_fringe_cream';
+
+    const burgundyFringeMat = new THREE.MeshStandardMaterial({
+      color: '#883842',
+      emissive: '#64272f',
+      emissiveIntensity: 0.26,
+      roughness: 0.94,
+      metalness: 0
+    });
+    burgundyFringeMat.userData.coatLightRole = 'scarf_fringe_burgundy';
+
+    // Helper: dựng móc treo gỗ ẩn gọn 100% trong lòng vai áo + móc kim loại ngoắc khít cổ chốt (gốc tọa độ ngay tâm cổ chốt đồng)
+    const buildWoodenHanger = ({ shoulderSpan }) => {
       const g = new THREE.Group();
-      const shape = new THREE.Shape();
-      shape.moveTo(-0.23, 0.78);
-      shape.quadraticCurveTo(-0.12, 0.86, -0.05, 0.79);
-      shape.lineTo(0, 0.72);
-      shape.lineTo(0.05, 0.79);
-      shape.quadraticCurveTo(0.12, 0.86, 0.23, 0.78);
-      shape.lineTo(0.32, 0.34);
-      shape.quadraticCurveTo(0.33, 0.24, 0.25, 0.21);
-      shape.lineTo(0.20, 0.38);
-      shape.lineTo(0.19, 0.02);
-      shape.quadraticCurveTo(0, -0.04, -0.19, 0.02);
-      shape.lineTo(-0.20, 0.38);
-      shape.lineTo(-0.25, 0.21);
-      shape.quadraticCurveTo(-0.33, 0.24, -0.32, 0.34);
-      shape.closePath();
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.08,
+      const rodR = 0.015;
+      const wireR = 0.0048;
+      const archR = rodR + wireR - 0.0005; // Ôm khít mặt trên cổ chốt (0 khe hở)
+      const ferruleY = -0.208; // Ẩn sâu trong lòng áo tối dưới cổ chữ V (Δy_cover = -0.142 so với topY sau khi nâng +0.034)
+      // Móc kim loại dáng dấu hỏi: cung tròn ôm cổ chốt -> cuống thẳng rút gọn phần lộ trên cổ áo, đi thẳng xuống lõi đỡ bên trong áo
+      const hookCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -archR * 0.65, -archR * 0.92),
+        new THREE.Vector3(0, archR * 0.35, -archR * 1.02),
+        new THREE.Vector3(0, archR * 1.04, -archR * 0.08),
+        new THREE.Vector3(0, archR * 0.55, archR * 0.94),
+        new THREE.Vector3(0, -0.018, archR * 0.56),
+        new THREE.Vector3(0, -0.052, 0.0),
+        new THREE.Vector3(0, ferruleY, 0.0)
+      ]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(hookCurve, 32, wireR, 8, false), hangerMetalMat));
+      // Đầu bo tròn nhỏ trên mũi móc
+      const tipCap = new THREE.Mesh(new THREE.SphereGeometry(wireR * 1.15, 8, 8), hangerMetalMat);
+      tipCap.position.set(0, -archR * 0.65, -archR * 0.92);
+      g.add(tipCap);
+      // Cổ đệm đồng tại điểm móc cắm vào thanh gỗ ẩn bên trong lòng áo
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.010, 0.016, 10), hangerMetalMat);
+      ferrule.position.set(0, ferruleY, 0);
+      g.add(ferrule);
+
+      // Thanh vai móc gỗ thu hẹp (~62% shoulderSpan) & đặt sâu bên trong khoang vai/ngực áo (0 lộ gỗ ở vai, V-neck, tay hay lưng)
+      const half = shoulderSpan * 0.31;
+      const barCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-half, -0.270, -0.010),
+        new THREE.Vector3(-half * 0.56, -0.236, -0.010),
+        new THREE.Vector3(0, -0.214, -0.010),
+        new THREE.Vector3(half * 0.56, -0.236, -0.010),
+        new THREE.Vector3(half, -0.270, -0.010)
+      ]);
+      const segs = 28;
+      const radSegs = 12;
+      const barPos = [];
+      const barUv = [];
+      const barIdx = [];
+      const frames = barCurve.computeFrenetFrames(segs, false);
+      const rx = 0.008;
+      const ry = 0.010;
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const pt = barCurve.getPointAt(u);
+        const taper = 0.78 + 0.22 * Math.sin(u * Math.PI);
+        const N = frames.normals[i];
+        const B = frames.binormals[i];
+        for (let j = 0; j <= radSegs; j++) {
+          const v = j / radSegs;
+          const ang = v * Math.PI * 2;
+          const ca = Math.cos(ang) * rx * taper;
+          const sa = Math.sin(ang) * ry * taper;
+          barPos.push(
+            pt.x + N.x * ca + B.x * sa,
+            pt.y + N.y * ca + B.y * sa,
+            pt.z + N.z * ca + B.z * sa
+          );
+          barUv.push(u * 2.0, v);
+        }
+      }
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < radSegs; j++) {
+          const a = i * (radSegs + 1) + j;
+          const b = (i + 1) * (radSegs + 1) + j;
+          const c = (i + 1) * (radSegs + 1) + (j + 1);
+          const d = i * (radSegs + 1) + (j + 1);
+          barIdx.push(a, d, b, b, d, c);
+        }
+      }
+      const barGeo = new THREE.BufferGeometry();
+      barGeo.setAttribute('position', new THREE.Float32BufferAttribute(barPos, 3));
+      barGeo.setAttribute('uv', new THREE.Float32BufferAttribute(barUv, 2));
+      barGeo.setIndex(barIdx);
+      barGeo.computeVertexNormals();
+      g.add(new THREE.Mesh(barGeo, hangerWoodMat));
+      for (const s of [-1, 1]) {
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 10, 8), hangerWoodMat);
+        cap.scale.set(1.0, 1.24, 0.96);
+        cap.position.set(s * half, -0.270, -0.010);
+        g.add(cap);
+      }
+      return g;
+    };
+
+    // Helper: dựng 1 chiếc áo dạ / măng-tô rủ trọng lực (lưới 2 lớp vỏ ngoài + lót trong rỗng, tay xuôi sát hông, ve cổ, cúc, túi nắp, AO)
+    const buildDrapedCoat = ({
+      shoulderSpan,
+      coatLength,
+      waistTaper,
+      hemFlare,
+      buttonCount,
+      hasBackHalfBelt,
+      seed
+    }) => {
+      const g = new THREE.Group();
+      const rng = createSeededRandom(seed);
+      const phases = [rng() * Math.PI * 2, rng() * Math.PI * 2, rng() * Math.PI * 2, rng() * Math.PI * 2, rng() * Math.PI * 2];
+      const topY = -0.106; // Đỡ trực tiếp trên thanh vai móc gỗ
+      const halfShoulder = shoulderSpan * 0.50;
+      const wallT = 0.0125;
+
+      // Hàm tính biên độ nếp gấp trọng lực tại góc chu vi theta và độ sâu v ∈ [0, 1]
+      const foldOffset = (theta, v) => {
+        const grow = THREE.MathUtils.smoothstep(v, 0.14, 0.96);
+        const w =
+          0.0135 * Math.sin(3 * theta + phases[0]) +
+          0.0105 * Math.sin(4 * theta + phases[1]) +
+          0.0082 * Math.sin(6 * theta + phases[2]) +
+          0.0050 * Math.sin(7 * theta + phases[3]) +
+          0.0038 * Math.sin(9 * theta + phases[4]);
+        // Phẳng êm hơn ở sát vạt trước chồng cúc
+        const frontDamp = 0.55 + 0.45 * THREE.MathUtils.smoothstep(Math.abs(theta), 0.12, 0.55);
+        return w * grow * frontDamp;
+      };
+
+      // Hàm lấy điểm mặt ngoài thân áo (u=0 mép vạt trái chồng, u=1 mép vạt phải nằm dưới)
+      const evalTorso = (u, v, thicknessShift = 0) => {
+        // Khoảng mở vạt trước ở cổ (tạo khe chữ V để lộ móc gỗ & cổ áo), khép CHỒNG KÍN từ ngực xuống gấu (không hở khe đen)
+        const vClose = THREE.MathUtils.smoothstep(v, 0.0, 0.24);
+        const thetaStart = THREE.MathUtils.lerp(0.24, -0.14, vClose);   // Vạt trái chồng qua đường giữa θ = 0
+        const thetaEnd = THREE.MathUtils.lerp(Math.PI * 2 - 0.24, Math.PI * 2 + 0.06, vClose); // Vạt phải lồng nhẹ phía dưới
+        const theta = THREE.MathUtils.lerp(thetaStart, thetaEnd, u);
+
+        // Chiều ngang: vai đỡ trên móc -> eo hơi chiết (trái rõ hơn) -> gấu loe sóng mềm
+        const shoulderToChest = THREE.MathUtils.lerp(1.0, waistTaper, THREE.MathUtils.smoothstep(v, 0.08, 0.44));
+        const waistToHem = THREE.MathUtils.lerp(1.0, hemFlare, THREE.MathUtils.smoothstep(v, 0.36, 1.0));
+        const rxBase = (halfShoulder * 0.96) * shoulderToChest * waistToHem;
+        // Chiều sâu trước–sau dẹt hơn vì áo rỗng treo trọng lực
+        const rzBase = (0.056 + 0.018 * THREE.MathUtils.smoothstep(v, 0.0, 0.24) + 0.024 * THREE.MathUtils.smoothstep(v, 0.35, 1.0));
+
+        // Đường vai xuôi cong từ cổ xuống 2 đầu móc
+        const shoulderDrop = 0.054 * (1 - Math.abs(Math.cos(theta))) * (1 - THREE.MathUtils.smoothstep(v, 0.0, 0.22)) +
+          0.048 * Math.pow(Math.sin(theta), 2) * (1 - THREE.MathUtils.smoothstep(v, 0.0, 0.16));
+        const fold = foldOffset(theta, v);
+        // Hai vạt chồng ở phía trước (+Z): mép u≈0 chồng nhỉnh ra ngoài mép u≈1
+        const placketLift = (1 - THREE.MathUtils.smoothstep(u, 0.0, 0.08)) * 0.010 * THREE.MathUtils.smoothstep(v, 0.16, 0.32) -
+          (1 - THREE.MathUtils.smoothstep(1 - u, 0.0, 0.08)) * 0.008 * THREE.MathUtils.smoothstep(v, 0.16, 0.32);
+
+        const sinT = Math.sin(theta);
+        const cosT = Math.cos(theta);
+        const rx = rxBase + fold + thicknessShift;
+        const rz = rzBase + fold * 0.92 + thicknessShift;
+        const hemWave = (0.016 * Math.sin(4 * theta + phases[1]) + 0.010 * Math.cos(6 * theta + phases[2])) * THREE.MathUtils.smoothstep(v, 0.58, 1.0);
+        // Hơi nghiêng lưng áo ra sau cực nhẹ để không cạ trụ gỗ phía sau
+        const gravityBiasZ = 0.008 * v;
+        const x = sinT * rx;
+        const z = cosT * rz + (cosT > 0 ? placketLift : 0) + gravityBiasZ;
+        const y = topY - v * coatLength - shoulderDrop - hemWave;
+        const aoFold = clamp(0.84 + fold * 9.5, 0.62, 1.04);
+        return { pos: new THREE.Vector3(x, y, z), aoFold, theta };
+      };
+
+      const nU = 52;
+      const nV = 34;
+      const buildShell = (isInner) => {
+        const pos = [];
+        const uv = [];
+        const col = [];
+        const idx = [];
+        const cTmp = new THREE.Color();
+        for (let iv = 0; iv <= nV; iv++) {
+          const v = iv / nV;
+          for (let iu = 0; iu <= nU; iu++) {
+            const u = iu / nU;
+            const e = evalTorso(u, v, isInner ? -wallT : 0);
+            pos.push(e.pos.x, e.pos.y, e.pos.z);
+            uv.push(u * 2.0, v * 1.4);
+            // AO giả lập: tối sâu trong rãnh nếp, dưới cổ áo, hõm nách & lòng lót trong
+            let shade = e.aoFold;
+            const underArm = Math.exp(-Math.pow((Math.abs(Math.sin(e.theta)) - 0.95) / 0.24, 2)) *
+              Math.exp(-Math.pow((v - 0.23) / 0.14, 2));
+            shade *= (1 - 0.22 * underArm);
+            shade *= (0.86 + 0.14 * (1 - Math.abs(e.pos.y - (topY - coatLength * 0.35)) / coatLength));
+            if (v > 0.85) shade *= THREE.MathUtils.lerp(1.0, 0.90, (v - 0.85) / 0.15);
+            if (isInner) {
+              const cavityDark = THREE.MathUtils.lerp(0.68, 0.38, Math.sin(v * Math.PI * 0.85));
+              shade *= cavityDark;
+            }
+            cTmp.setRGB(shade, shade * 0.96, shade * 0.96);
+            col.push(cTmp.r, cTmp.g, cTmp.b);
+          }
+        }
+        const stride = nU + 1;
+        for (let iv = 0; iv < nV; iv++) {
+          for (let iu = 0; iu < nU; iu++) {
+            const a = iv * stride + iu;
+            const b = a + 1;
+            const c = a + stride;
+            const d = c + 1;
+            if (!isInner) {
+              idx.push(a, c, b, b, c, d);
+            } else {
+              idx.push(a, b, c, b, d, c);
+            }
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        return geo;
+      };
+      g.add(new THREE.Mesh(buildShell(false), coatWoolMat));
+      g.add(new THREE.Mesh(buildShell(true), coatLiningMat));
+
+      // Viền bịt kín thành vải tại cổ áo, gấu dưới và 2 mép vạt trước (không bao giờ hở khe rỗng)
+      const rimPos = [];
+      const rimUv = [];
+      const rimCol = [];
+      const rimIdx = [];
+      const addRimStrip = (ptsOuter, ptsInner, shadeVal = 0.82) => {
+        const base = rimPos.length / 3;
+        const n = ptsOuter.length;
+        for (let i = 0; i < n; i++) {
+          const o = ptsOuter[i];
+          const inn = ptsInner[i];
+          rimPos.push(o.x, o.y, o.z, inn.x, inn.y, inn.z);
+          rimUv.push(i / Math.max(1, n - 1), 0, i / Math.max(1, n - 1), 0.1);
+          rimCol.push(shadeVal, shadeVal * 0.96, shadeVal * 0.96, shadeVal * 0.72, shadeVal * 0.68, shadeVal * 0.68);
+        }
+        for (let i = 0; i < n - 1; i++) {
+          const a = base + i * 2;
+          rimIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+        }
+      };
+      const hemO = [], hemI = [], leftO = [], leftI = [], rightO = [], rightI = [];
+      for (let iu = 0; iu <= nU; iu++) {
+        const u = iu / nU;
+        hemO.push(evalTorso(u, 1, 0).pos);
+        hemI.push(evalTorso(u, 1, -wallT).pos);
+      }
+      for (let iv = 0; iv <= nV; iv++) {
+        const v = iv / nV;
+        leftO.push(evalTorso(0, v, 0).pos);
+        leftI.push(evalTorso(0, v, -wallT).pos);
+        rightO.push(evalTorso(1, v, 0).pos);
+        rightI.push(evalTorso(1, v, -wallT).pos);
+      }
+      addRimStrip(hemI, hemO, 0.74);
+      addRimStrip(leftI, leftO, 0.86);
+      addRimStrip(rightO, rightI, 0.80);
+      const rimGeo = new THREE.BufferGeometry();
+      rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(rimPos, 3));
+      rimGeo.setAttribute('uv', new THREE.Float32BufferAttribute(rimUv, 2));
+      rimGeo.setAttribute('color', new THREE.Float32BufferAttribute(rimCol, 3));
+      rimGeo.setIndex(rimIdx);
+      rimGeo.computeVertexNormals();
+      g.add(new THREE.Mesh(rimGeo, coatWoolMat));
+
+      // Cầu vai kín (shoulder yoke) nối liền mạch từ mép trên thân áo (v=0) vào chân cổ đứng gọn quanh ti móc kim loại
+      const neckCenterZ = -0.006;
+      const rxNeck = 0.046;
+      const rzNeck = 0.034;
+      const nRing = 10;
+      const yokeStride = nU + 1;
+      const yokePos = [];
+      const yokeUv = [];
+      const yokeCol = [];
+      const yokeIdx = [];
+      const neckRimPts = [];
+      for (let ir = 0; ir <= nRing; ir++) {
+        const r = ir / nRing;
+        const tDome = 1 - Math.pow(1 - r, 1.55);
+        for (let iu = 0; iu <= nU; iu++) {
+          const u = iu / nU;
+          const outer = evalTorso(u, 0, 0);
+          // Bám theo đúng khe chữ V của 2 đầu cổ đứng (không bóp nhọn góc tam giác ngang giữa cổ)
+          const thetaNeck = THREE.MathUtils.lerp(0.84, Math.PI * 2 - 0.84, u);
+          const sinN = Math.sin(thetaNeck);
+          const cosN = Math.cos(thetaNeck);
+          const sinT = Math.sin(outer.theta);
+          const xNeck = sinN * rxNeck;
+          const zNeck = neckCenterZ + cosN * rzNeck;
+          const yNeck = topY - 0.004 - 0.008 * cosN;
+          if (ir === nRing) neckRimPts.push(new THREE.Vector3(xNeck, yNeck, zNeck));
+          const domeLift = 0.011 * Math.sin(r * Math.PI) * sinT * sinT;
+          const x = THREE.MathUtils.lerp(outer.pos.x, xNeck, r);
+          const z = THREE.MathUtils.lerp(outer.pos.z, zNeck, r);
+          const y = THREE.MathUtils.lerp(outer.pos.y - 0.0015, yNeck, tDome) + domeLift;
+          yokePos.push(x, y, z);
+          yokeUv.push(u * 2.0, r * 0.45);
+          const shade = r < 0.70
+            ? THREE.MathUtils.lerp(0.84, 0.94, Math.min(1, r / 0.42))
+            : THREE.MathUtils.lerp(0.94, 0.77, (r - 0.70) / 0.30);
+          const s = clamp(shade, 0.74, 0.96);
+          yokeCol.push(s, s * 0.96, s * 0.96);
+        }
+      }
+      for (let ir = 0; ir < nRing; ir++) {
+        for (let iu = 0; iu < nU; iu++) {
+          const a = ir * yokeStride + iu;
+          const b = a + 1;
+          const c = a + yokeStride;
+          const d = c + 1;
+          yokeIdx.push(a, b, c, b, d, c);
+        }
+      }
+      const yokeGeo = new THREE.BufferGeometry();
+      yokeGeo.setAttribute('position', new THREE.Float32BufferAttribute(yokePos, 3));
+      yokeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(yokeUv, 2));
+      yokeGeo.setAttribute('color', new THREE.Float32BufferAttribute(yokeCol, 3));
+      yokeGeo.setIndex(yokeIdx);
+      yokeGeo.computeVertexNormals();
+      g.add(new THREE.Mesh(yokeGeo, coatWoolMat));
+
+      // Lòng cổ tối thụt sâu (dùng lại coatLiningMat): không cắt ngang khe V phía trước, đổ dốc tối xuống sâu che kín thanh gỗ ẩn
+      const nlPos = [];
+      const nlUv = [];
+      const nlCol = [];
+      const nlIdx = [];
+      for (let iu = 0; iu <= nU; iu++) {
+        const p = neckRimPts[iu];
+        nlPos.push(p.x, p.y, p.z);
+        nlUv.push(iu / nU, 0);
+        nlCol.push(0.46, 0.36, 0.36);
+      }
+      for (let iu = 0; iu <= nU; iu++) {
+        const p = neckRimPts[iu];
+        const frontT = THREE.MathUtils.smoothstep(p.z, -0.006, 0.020);
+        const dropY = THREE.MathUtils.lerp(topY - 0.036, topY - 0.095, frontT);
+        nlPos.push(p.x * 0.90, dropY, neckCenterZ + (p.z - neckCenterZ) * 0.94);
+        nlUv.push(iu / nU, 0.65);
+        nlCol.push(0.22, 0.16, 0.16);
+      }
+      const nlCenterIdx = 2 * (nU + 1);
+      nlPos.push(0, topY - 0.048, neckCenterZ + 0.002);
+      nlUv.push(0.5, 1.0);
+      nlCol.push(0.18, 0.13, 0.13);
+      const nlStride = nU + 1;
+      for (let iu = 0; iu < nU; iu++) {
+        const a = iu;
+        const b = iu + 1;
+        const c = nlStride + iu;
+        const d = c + 1;
+        nlIdx.push(a, b, c, b, d, c);
+        nlIdx.push(nlCenterIdx, c, d);
+      }
+      // Đáy dốc tối phía dưới khe V (che kín góc nhìn thẳng xuống móc gỗ ẩn, không tạo thanh chắn ngang trên cao)
+      nlIdx.push(nlCenterIdx, nlStride + nU, nlStride);
+      const neckLiningGeo = new THREE.BufferGeometry();
+      neckLiningGeo.setAttribute('position', new THREE.Float32BufferAttribute(nlPos, 3));
+      neckLiningGeo.setAttribute('uv', new THREE.Float32BufferAttribute(nlUv, 2));
+      neckLiningGeo.setAttribute('color', new THREE.Float32BufferAttribute(nlCol, 3));
+      neckLiningGeo.setIndex(nlIdx);
+      neckLiningGeo.computeVertexNormals();
+      g.add(new THREE.Mesh(neckLiningGeo, coatLiningMat));
+
+      // 2 tay áo rủ thẳng xuôi ép sát hông (KHÔNG xòe chữ T), bo tròn đầu vai mềm, nhăn nách/khuỷu + cổ tay rỗng tối
+      const buildSleeve = (sideSign) => {
+        const sleeveLen = coatLength * 0.62;
+        const capX = sideSign * (halfShoulder * 0.85);
+        const capY = topY - 0.058;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(capX * 0.78, capY - 0.008, -0.002),
+          new THREE.Vector3(capX + sideSign * 0.012, capY - sleeveLen * 0.15, 0.005),
+          new THREE.Vector3(capX + sideSign * 0.026, capY - sleeveLen * 0.48, 0.014),
+          new THREE.Vector3(capX + sideSign * 0.030, capY - sleeveLen * 0.78, 0.022),
+          new THREE.Vector3(capX + sideSign * 0.026, capY - sleeveLen, 0.030)
+        ]);
+        const sSegs = 24;
+        const rSegs = 20;
+        const frames = curve.computeFrenetFrames(sSegs, false);
+        const sPos = [], sUv = [], sCol = [], sIdx = [];
+        for (let i = 0; i <= sSegs; i++) {
+          const t = i / sSegs;
+          const pt = curve.getPointAt(t);
+          const N = frames.normals[i];
+          const B = frames.binormals[i];
+          // Bo tròn đầu vai mượt để không còn góc vuông nhô ra ở mép trên tay áo
+          const capTaper = THREE.MathUtils.lerp(0.54, 1.0, THREE.MathUtils.smoothstep(t, 0.0, 0.15));
+          const rBase = capTaper * THREE.MathUtils.lerp(0.064, 0.047, THREE.MathUtils.smoothstep(t, 0.10, 1.0));
+          // Nếp nhăn ngang mảnh ở vùng nách & khuỷu tay
+          const wrinkle =
+            0.0048 * Math.sin(t * 28 + sideSign * 0.7) * Math.exp(-Math.pow((t - 0.22) / 0.14, 2)) +
+            0.0055 * Math.sin(t * 24 - sideSign * 0.4) * Math.exp(-Math.pow((t - 0.56) / 0.16, 2));
+          for (let j = 0; j <= rSegs; j++) {
+            const v = j / rSegs;
+            const ang = v * Math.PI * 2;
+            const flatX = 0.84; // Bẹt nhẹ ép sát hông
+            const flatZ = 1.08;
+            const fold = 0.0042 * Math.sin(ang * 3 + t * 5 + sideSign);
+            const rx = (rBase + wrinkle + fold) * flatX;
+            const rz = (rBase + wrinkle + fold) * flatZ;
+            const lx = Math.cos(ang) * rx;
+            const lz = Math.sin(ang) * rz;
+            sPos.push(
+              pt.x + N.x * lx + B.x * lz,
+              pt.y + N.y * lx + B.y * lz,
+              pt.z + N.z * lx + B.z * lz
+            );
+            sUv.push(v, t * 1.4);
+            const innerSide = sideSign * (N.x * lx + B.x * lz) < 0 ? 0.74 : 0.98;
+            const shade = clamp(innerSide * (0.90 + wrinkle * 14 + fold * 10), 0.62, 1.02);
+            sCol.push(shade, shade * 0.96, shade * 0.96);
+          }
+        }
+        const stride = rSegs + 1;
+        for (let i = 0; i < sSegs; i++) {
+          for (let j = 0; j < rSegs; j++) {
+            const a = i * stride + j;
+            const b = (i + 1) * stride + j;
+            const c = (i + 1) * stride + (j + 1);
+            const d = i * stride + (j + 1);
+            sIdx.push(a, d, b, b, d, c);
+          }
+        }
+        const sGeo = new THREE.BufferGeometry();
+        sGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
+        sGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sUv, 2));
+        sGeo.setAttribute('color', new THREE.Float32BufferAttribute(sCol, 3));
+        sGeo.setIndex(sIdx);
+        sGeo.computeVertexNormals();
+        g.add(new THREE.Mesh(sGeo, coatWoolMat));
+
+        // Hốc tối lòng cổ tay áo (cuff hollow interior)
+        const cuffPt = curve.getPointAt(1.0);
+        const cuffPlugGeo = new THREE.CylinderGeometry(0.028, 0.031, 0.026, 16, 1, false);
+        const plugColors = new Float32Array(cuffPlugGeo.attributes.position.count * 3);
+        for (let k = 0; k < plugColors.length; k += 3) {
+          plugColors[k] = 0.24; plugColors[k + 1] = 0.20; plugColors[k + 2] = 0.20;
+        }
+        cuffPlugGeo.setAttribute('color', new THREE.BufferAttribute(plugColors, 3));
+        const cuffPlug = new THREE.Mesh(cuffPlugGeo, coatLiningMat);
+        cuffPlug.scale.set(0.76, 1, 0.96);
+        cuffPlug.position.set(cuffPt.x, cuffPt.y + 0.011, cuffPt.z - 0.002);
+        g.add(cuffPlug);
+      };
+      buildSleeve(-1);
+      buildSleeve(1);
+
+      // Cổ đứng bo tròn + 2 ve cổ áo (notched lapels) mở chữ V rõ quanh móc gỗ
+      const buildPatchWithAO = (geo, ao = 0.88) => {
+        const cnt = geo.attributes.position.count;
+        const cArr = new Float32Array(cnt * 3);
+        for (let i = 0; i < cnt; i++) {
+          cArr[i * 3] = ao;
+          cArr[i * 3 + 1] = ao * 0.96;
+          cArr[i * 3 + 2] = ao * 0.96;
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(cArr, 3));
+        return geo;
+      };
+      const collarCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.037, topY - 0.014, 0.030),
+        new THREE.Vector3(-0.047, topY + 0.001, -0.006),
+        new THREE.Vector3(0.0, topY + 0.010, -0.039),
+        new THREE.Vector3(0.047, topY + 0.001, -0.006),
+        new THREE.Vector3(0.037, topY - 0.014, 0.030)
+      ]);
+      g.add(new THREE.Mesh(buildPatchWithAO(new THREE.TubeGeometry(collarCurve, 24, 0.0135, 10, false), 0.90), coatWoolMat));
+
+      const lapelShape = new THREE.Shape();
+      lapelShape.moveTo(0, 0);
+      lapelShape.lineTo(0.058, -0.046);
+      lapelShape.lineTo(0.036, -0.072);
+      lapelShape.lineTo(0.052, -0.098);
+      lapelShape.lineTo(0.0, -0.22);
+      lapelShape.lineTo(-0.016, -0.06);
+      lapelShape.closePath();
+      const lapelGeo = buildPatchWithAO(new THREE.ExtrudeGeometry(lapelShape, {
+        depth: 0.012,
         bevelEnabled: true,
         bevelSegments: 2,
-        bevelSize: 0.024,
-        bevelThickness: 0.018,
-        curveSegments: 8
-      });
-      geo.translate(0, -0.82, -0.04); // Gốc tọa độ nằm tại điểm móc cổ áo
-      const mat = new THREE.MeshStandardMaterial({
-        map: furnitureTextures.textileTexture,
-        color: colorHex,
-        emissive: '#421619',
-        emissiveIntensity: 0.28,
-        roughness: 0.86,
-        metalness: 0
-      });
-      const body = new THREE.Mesh(geo, mat);
-      body.scale.set(scaleW, scaleH, 1);
-      g.add(body);
-      const collarShape = new THREE.Shape();
-      collarShape.moveTo(-0.14, 0.0);
-      collarShape.lineTo(0, -0.17);
-      collarShape.lineTo(0.14, 0.0);
-      collarShape.closePath();
-      const collar = new THREE.Mesh(
-        new THREE.ShapeGeometry(collarShape),
-        new THREE.MeshStandardMaterial({ color: collarHex, roughness: 0.84, metalness: 0, side: THREE.DoubleSide })
-      );
-      collar.scale.set(scaleW, scaleH, 1);
-      collar.position.set(0, -0.02, 0.062);
-      g.add(collar);
+        bevelSize: 0.004,
+        bevelThickness: 0.004
+      }), 0.95);
+      for (const s of [-1, 1]) {
+        const lapel = new THREE.Mesh(lapelGeo, coatWoolMat);
+        lapel.scale.x = s;
+        lapel.position.set(s * 0.030, topY - 0.018, 0.088);
+        lapel.rotation.set(-0.08, s * 0.24, s * -0.10);
+        g.add(lapel);
+      }
+
+      // Hàng cúc sừng tối màu dọc theo đúng mặt vạt chồng (lấy tọa độ từ evalTorso)
+      const btnGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.007, 14);
+      btnGeo.rotateX(Math.PI / 2);
+      for (let i = 0; i < buttonCount; i++) {
+        const vBtn = THREE.MathUtils.lerp(0.28, 0.68, buttonCount > 1 ? i / (buttonCount - 1) : 0);
+        const surf = evalTorso(0.02, vBtn, 0.005);
+        const btn = new THREE.Mesh(btnGeo, coatButtonMat);
+        btn.position.copy(surf.pos);
+        btn.rotation.y = Math.sin(surf.theta) * 0.25;
+        g.add(btn);
+      }
+
+      // 2 nắp túi hông bám sát sóng nếp vải (sample trực tiếp từ evalTorso)
+      const buildPocketFlap = (uCenter, vTop) => {
+        const uHalf = 0.068;
+        const flapH = 0.044;
+        const pPos = [], pUv = [], pCol = [], pIdx = [];
+        const cols = 8;
+        for (let i = 0; i <= cols; i++) {
+          const t = i / cols;
+          const u = uCenter + (t - 0.5) * uHalf * 2;
+          const topPt = evalTorso(u, vTop, 0.011).pos;
+          const botPt = evalTorso(u, vTop + flapH / coatLength, 0.013).pos;
+          pPos.push(topPt.x, topPt.y, topPt.z, botPt.x, botPt.y, botPt.z);
+          pUv.push(t, 0, t, 0.25);
+          pCol.push(0.92, 0.88, 0.88, 0.78, 0.74, 0.74);
+        }
+        for (let i = 0; i < cols; i++) {
+          const a = i * 2;
+          pIdx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+        }
+        const fGeo = new THREE.BufferGeometry();
+        fGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
+        fGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pUv, 2));
+        fGeo.setAttribute('color', new THREE.Float32BufferAttribute(pCol, 3));
+        fGeo.setIndex(pIdx);
+        fGeo.computeVertexNormals();
+        g.add(new THREE.Mesh(fGeo, coatWoolMat));
+      };
+      buildPocketFlap(0.115, 0.57);
+      buildPocketFlap(0.885, 0.57);
+
+      // Đai nửa lưng mảnh nhẹ cho áo nữ bên trái (phom cặp đôi tinh tế)
+      if (hasBackHalfBelt) {
+        const bPos = [], bUv = [], bCol = [], bIdx = [];
+        const bCols = 14;
+        for (let i = 0; i <= bCols; i++) {
+          const t = i / bCols;
+          const u = THREE.MathUtils.lerp(0.36, 0.64, t);
+          const topPt = evalTorso(u, 0.42, 0.010).pos;
+          const botPt = evalTorso(u, 0.465, 0.010).pos;
+          bPos.push(topPt.x, topPt.y, topPt.z, botPt.x, botPt.y, botPt.z);
+          bUv.push(t, 0, t, 0.2);
+          bCol.push(0.88, 0.84, 0.84, 0.78, 0.74, 0.74);
+        }
+        for (let i = 0; i < bCols; i++) {
+          const a = i * 2;
+          bIdx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+        }
+        const bGeo = new THREE.BufferGeometry();
+        bGeo.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
+        bGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bUv, 2));
+        bGeo.setAttribute('color', new THREE.Float32BufferAttribute(bCol, 3));
+        bGeo.setIndex(bIdx);
+        bGeo.computeVertexNormals();
+        g.add(new THREE.Mesh(bGeo, coatWoolMat));
+      }
+
       return g;
     };
-    const leftCoat = createCoatMesh(1.00, 1.04, '#7a252d', '#52191f');
-    leftCoat.position.copy(hookLeftCoat).add(new THREE.Vector3(0, -0.02, -0.03));
-    leftCoat.rotation.y = -Math.PI / 2 - 0.10;
-    coatRack.add(leftCoat);
 
-    const rightCoat = createCoatMesh(1.00, 1.04, '#7a252d', '#52191f');
-    rightCoat.position.copy(hookRightCoat).add(new THREE.Vector3(0, -0.02, 0.03));
-    rightCoat.rotation.y = -Math.PI / 2 + 0.10;
-    coatRack.add(rightCoat);
+    // 2) Treo 2 áo dạ đỏ đô #722F37 nâng gọn sát chốt (Δy_lift = +0.034), thanh móc gỗ ẩn hoàn toàn trong vai áo
+    const COAT_LIFT_Y = 0.034;
+    const leftCoatGroup = new THREE.Group();
+    leftCoatGroup.position.copy(leftCoatNeck);
+    leftCoatGroup.rotation.y = -Math.PI / 2 - 0.26;
+    leftCoatGroup.rotation.z = 0.025;
+    leftCoatGroup.add(buildWoodenHanger({ shoulderSpan: 0.34, liftY: COAT_LIFT_Y }));
+    const leftCoatMesh = buildDrapedCoat({
+      shoulderSpan: 0.34,
+      coatLength: 0.88,
+      waistTaper: 0.88,
+      hemFlare: 1.18,
+      buttonCount: 3,
+      hasBackHalfBelt: true,
+      seed: 17
+    });
+    leftCoatMesh.position.y = COAT_LIFT_Y;
+    leftCoatGroup.add(leftCoatMesh);
+    coatRack.add(leftCoatGroup);
 
-    // 3) Hai khăn choàng kích thước 1:1 đảo màu (trái: be/kem; phải: đỏ đô sáng sọc kem mảnh để nổi rõ khỏi áo)
-    const createScarfTexture = (bgHex, stripeA, stripeB, thickA, thickB) => {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = bgHex;
-      ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = stripeA;
-      ctx.lineWidth = thickA;
-      for (let y = 16; y < 256; y += 32) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(256, y);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = stripeB;
-      ctx.lineWidth = thickB;
-      for (let x = 14; x < 256; x += 28) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, 256);
-        ctx.stroke();
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(1.5, 2.5);
-      return tex;
-    };
-    const creamScarfMat = new THREE.MeshStandardMaterial({
-      map: createScarfTexture('#cab291', 'rgba(110, 62, 38, 0.34)', 'rgba(238, 224, 198, 0.44)', 8, 5),
-      color: '#d4be9e',
-      emissive: '#473422',
-      emissiveIntensity: 0.24,
-      roughness: 0.86
+    const rightCoatGroup = new THREE.Group();
+    rightCoatGroup.position.copy(rightCoatNeck);
+    rightCoatGroup.rotation.y = -Math.PI / 2 + 0.28;
+    rightCoatGroup.rotation.z = -0.025;
+    rightCoatGroup.add(buildWoodenHanger({ shoulderSpan: 0.38, liftY: COAT_LIFT_Y }));
+    const rightCoatMesh = buildDrapedCoat({
+      shoulderSpan: 0.38,
+      coatLength: 1.00,
+      waistTaper: 0.96,
+      hemFlare: 1.09,
+      buttonCount: 4,
+      hasBackHalfBelt: false,
+      seed: 53
     });
-    const burgundyScarfMat = new THREE.MeshStandardMaterial({
-      map: createScarfTexture('#98343d', 'rgba(236, 218, 190, 0.68)', 'rgba(220, 194, 156, 0.42)', 7, 4),
-      color: '#b84c55',
-      emissive: '#4a1b1f',
-      emissiveIntensity: 0.26,
-      roughness: 0.84
-    });
-    const fringeMat = new THREE.MeshStandardMaterial({
-      color: '#dfd0b4',
-      emissive: '#382c1e',
-      emissiveIntensity: 0.18,
-      roughness: 0.88
-    });
-    const createDrapedScarf = (anchor, mat, sideSign, length, radius) => {
+    rightCoatMesh.position.y = COAT_LIFT_Y;
+    rightCoatGroup.add(rightCoatMesh);
+    coatRack.add(rightCoatGroup);
+
+    // 3) Hai khăn len đan gân dày dặn: vòng gập vuông góc trục chốt gỗ, nằm hoàn toàn phía sau núm đồng, 2 đuôi rủ thẳng theo trọng lực (-Y)
+    const buildDrapedScarf = ({ frame, mat, fringeMat: fMat, sideSign, outerLen, innerLen, twistDeg }) => {
       const g = new THREE.Group();
-      const pts = [
-        new THREE.Vector3(anchor.x, anchor.y + 0.01, anchor.z),
-        new THREE.Vector3(anchor.x - 0.075, anchor.y - length * 0.14, anchor.z + sideSign * 0.04),
-        new THREE.Vector3(anchor.x - 0.105, anchor.y - length * 0.56, anchor.z + sideSign * 0.06),
-        new THREE.Vector3(anchor.x - 0.095, anchor.y - length, anchor.z + sideSign * 0.075)
+      const pegRadius = 0.015;
+      const thick = 0.011;
+      const rCenter = pegRadius + thick * 0.5 + 0.0025; // 0.0230 — mặt trong khăn cách đều mặt chốt ~0.0025 (0 xuyên!)
+      const { pos: p0, axis, up, perp } = frame;
+
+      // Xác định phía ngoài (perpOuter) và phía trong (perpInner) theo dấu Z để 2 dải buông tách thoáng khỏi trụ cột
+      const pOuter = perp.clone().multiplyScalar(Math.sign(perp.z) === Math.sign(sideSign) ? 1 : -1);
+      const pInner = pOuter.clone().negate();
+
+      // Vòng cung bán nguyệt ôm khít mặt trên chốt trong mặt phẳng (perp, up) vuông góc hoàn toàn với trục chốt
+      const archA = p0.clone().addScaledVector(pOuter, rCenter);
+      const archB = p0.clone().addScaledVector(pOuter, rCenter * Math.SQRT1_2).addScaledVector(up, rCenter * Math.SQRT1_2);
+      const archTop = p0.clone().addScaledVector(up, rCenter);
+      const archC = p0.clone().addScaledVector(pInner, rCenter * Math.SQRT1_2).addScaledVector(up, rCenter * Math.SQRT1_2);
+      const archD = p0.clone().addScaledVector(pInner, rCenter);
+
+      // Hai dải buông thẳng theo -Y từ 2 đầu vòng cung (đẩy rất nhẹ ra -X ~0.016–0.038 chỉ để lướt êm phía trước áo, 0 chìa xa lơ lửng)
+      const tailOuter = (dy, outX, outZ) => new THREE.Vector3(archA.x - outX, archA.y - dy, archA.z + outZ * sideSign);
+      const tailInner = (dy, outX, outZ) => new THREE.Vector3(archD.x - outX, archD.y - dy, archD.z + outZ * sideSign);
+
+      const curvePts = [
+        tailOuter(outerLen, 0.038, 0.016),
+        tailOuter(outerLen * 0.72, 0.035, 0.008),
+        tailOuter(outerLen * 0.36, 0.028, 0.015),
+        tailOuter(0.11, 0.016, 0.006),
+        archA,
+        archB,
+        archTop,
+        archC,
+        archD,
+        tailInner(0.11, 0.016, -0.004),
+        tailInner(innerLen * 0.36, 0.026, -0.010),
+        tailInner(innerLen * 0.72, 0.033, -0.002),
+        tailInner(innerLen, 0.036, -0.008)
       ];
-      const backPts = [
-        new THREE.Vector3(anchor.x, anchor.y + 0.01, anchor.z),
-        new THREE.Vector3(anchor.x + 0.02, anchor.y - length * 0.20, anchor.z + sideSign * 0.02),
-        new THREE.Vector3(anchor.x + 0.03, anchor.y - length * 0.72, anchor.z + sideSign * 0.03)
-      ];
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, radius, 8, false), mat));
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(backPts), 16, radius * 0.86, 8, false), mat));
-      const end = pts[pts.length - 1];
-      for (let i = -1; i <= 1; i++) {
-        const fringe = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.007, 0.072, 5), fringeMat);
-        fringe.position.set(end.x + i * 0.022, end.y - 0.034, end.z);
-        g.add(fringe);
+      const curve = new THREE.CatmullRomCurve3(curvePts);
+
+      // Tìm tham số s tại đỉnh vòng gập archTop để căn chính xác dải phẳng theo trục chốt & không xoắn trên chốt
+      let sTop = 0.5;
+      let bestTopDist = Infinity;
+      for (let i = 0; i <= 120; i++) {
+        const s = i / 120;
+        const d2 = curve.getPointAt(s).distanceToSquared(archTop);
+        if (d2 < bestTopDist) {
+          bestTopDist = d2;
+          sTop = s;
+        }
       }
+
+      const sSegs = 60;
+      const rSegs = 12;
+      const pos = [], uv = [], col = [], idx = [];
+      const tangent = new THREE.Vector3();
+      const sideVec = new THREE.Vector3();
+      const normVec = new THREE.Vector3();
+      const tmpRot = new THREE.Vector3();
+      for (let i = 0; i <= sSegs; i++) {
+        const s = i / sSegs;
+        const pt = curve.getPointAt(s);
+        curve.getTangentAt(s, tangent).normalize();
+        // Mặt phẳng bề rộng luôn giữ song song trục chốt `axis` qua vòng gập -> rìa trước cách xa núm đồng
+        sideVec.copy(axis).addScaledVector(tangent, -axis.dot(tangent));
+        if (sideVec.lengthSq() < 1e-4) sideVec.set(1, 0, 0);
+        sideVec.normalize();
+        normVec.crossVectors(tangent, sideVec).normalize();
+
+        const distFromHook = Math.abs(s - sTop);
+        // Nép gọn trên thanh chốt (halfW = 0.021 -> cách sau núm đồng rõ ràng), trải mềm xuống 2 dải đuôi (0.038)
+        const halfW = THREE.MathUtils.lerp(0.021, 0.038, THREE.MathUtils.smoothstep(distFromHook, 0.07, 0.22));
+        const halfT = thick * 0.5;
+        // Giữ phẳng dọc trục chốt trên vòng gập; chỉ xoay nhẹ mặt dải đuôi dưới để thấy rõ bản len đan gân từ góc chếch
+        const twistEnv = THREE.MathUtils.smoothstep(distFromHook, 0.08, 0.26);
+        const twistRad = THREE.MathUtils.degToRad(twistDeg) * twistEnv * Math.sign(s - sTop || 1);
+        const cosTw = Math.cos(twistRad);
+        const sinTw = Math.sin(twistRad);
+        for (let j = 0; j <= rSegs; j++) {
+          const v = j / rSegs;
+          const ang = v * Math.PI * 2;
+          const cw = Math.sign(Math.cos(ang)) * Math.pow(Math.abs(Math.cos(ang)), 0.55) * halfW;
+          const ct = Math.sign(Math.sin(ang)) * Math.pow(Math.abs(Math.sin(ang)), 0.65) * halfT;
+          tmpRot.set(
+            sideVec.x * (cw * cosTw - ct * sinTw) + normVec.x * (cw * sinTw + ct * cosTw),
+            sideVec.y * (cw * cosTw - ct * sinTw) + normVec.y * (cw * sinTw + ct * cosTw),
+            sideVec.z * (cw * cosTw - ct * sinTw) + normVec.z * (cw * sinTw + ct * cosTw)
+          );
+          pos.push(pt.x + tmpRot.x, pt.y + tmpRot.y, pt.z + tmpRot.z);
+          uv.push(v * 2.0, s * 2.6);
+          const hookAO = 1.0 - 0.16 * Math.exp(-Math.pow(distFromHook / 0.07, 2));
+          col.push(hookAO, hookAO * 0.98, hookAO * 0.96);
+        }
+      }
+      const stride = rSegs + 1;
+      for (let i = 0; i < sSegs; i++) {
+        for (let j = 0; j < rSegs; j++) {
+          const a = i * stride + j;
+          const b = (i + 1) * stride + j;
+          const c = (i + 1) * stride + (j + 1);
+          const d = i * stride + (j + 1);
+          idx.push(a, d, b, b, d, c);
+        }
+      }
+      const scarfGeo = new THREE.BufferGeometry();
+      scarfGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      scarfGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      scarfGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      scarfGeo.setIndex(idx);
+      scarfGeo.computeVertexNormals();
+      g.add(new THREE.Mesh(scarfGeo, mat));
+
+      // 6 sợi tua rua ngắn mềm buông thẳng theo trọng lực (-Y) ở cả 2 đầu khăn
+      const addFringes = (endPt, fringeCount, sEnd) => {
+        const endTan = curve.getTangentAt(sEnd).normalize();
+        const fSide = axis.clone().addScaledVector(endTan, -axis.dot(endTan)).normalize();
+        const distEnd = Math.abs(sEnd - sTop);
+        const twEnd = THREE.MathUtils.degToRad(twistDeg) * THREE.MathUtils.smoothstep(distEnd, 0.08, 0.26) * Math.sign(sEnd - sTop || 1);
+        const fDir = new THREE.Vector3(
+          fSide.x * Math.cos(twEnd),
+          0,
+          fSide.z * Math.cos(twEnd) + Math.sin(twEnd) * (fSide.x >= 0 ? -1 : 1)
+        ).normalize();
+        for (let k = 0; k < fringeCount; k++) {
+          const f = (k / (fringeCount - 1)) - 0.5;
+          const flen = 0.056 + (k % 2) * 0.011;
+          const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0033, flen, 6), fMat);
+          strand.position.set(
+            endPt.x + fDir.x * f * 0.060,
+            endPt.y - flen * 0.48,
+            endPt.z + fDir.z * f * 0.060
+          );
+          strand.rotation.z = f * 0.06 * sideSign;
+          g.add(strand);
+        }
+      };
+      addFringes(curvePts[0], 6, 0.0);
+      addFringes(curvePts[curvePts.length - 1], 6, 1.0);
       return g;
     };
-    coatRack.add(createDrapedScarf(hookLeftScarf, creamScarfMat, -1, 0.78, 0.046));
-    coatRack.add(createDrapedScarf(hookRightScarf, burgundyScarfMat, 1, 0.78, 0.046));
 
-    // 4) Hai mũ len đôi kích thước 1:1 đảo màu (trái: đỏ đô + vành/pom kem; phải: kem + vành/pom đỏ đô)
-    const createBeanie = (scale, crownHex, brimHex) => {
+    coatRack.add(buildDrapedScarf({
+      frame: leftScarfFrame,
+      mat: creamScarfMat,
+      fringeMat: creamFringeMat,
+      sideSign: -1,
+      outerLen: 0.74,
+      innerLen: 0.58,
+      twistDeg: 54
+    }));
+    coatRack.add(buildDrapedScarf({
+      frame: rightScarfFrame,
+      mat: burgundyScarfMat,
+      fringeMat: burgundyFringeMat,
+      sideSign: 1,
+      outerLen: 0.60,
+      innerLen: 0.76,
+      twistDeg: -52
+    }));
+
+    // 4) Hai mũ len đôi kích thước 1:1 đảo màu, bịt kín lòng tối bên trong & chụp chặt lên đầu 2 chốt gỗ đỉnh
+    const createBeanie = (scale, crownHex, brimHex, liningHex) => {
       const g = new THREE.Group();
       const crownMat = new THREE.MeshStandardMaterial({
         map: furnitureTextures.textileTexture,
@@ -2105,30 +2986,56 @@ export function buildLivingRoomFurniture(ctx) {
         emissiveIntensity: 0.22,
         roughness: 0.88
       });
+      const liningMat = new THREE.MeshStandardMaterial({
+        color: liningHex,
+        emissive: '#241412',
+        emissiveIntensity: 0.05,
+        roughness: 0.96,
+        metalness: 0,
+        side: THREE.DoubleSide
+      });
+      liningMat.userData.coatLightRole = 'beanie_lining';
+
       const crown = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), crownMat);
       crown.scale.set(1, 1.18, 0.92);
       g.add(crown);
+      // Lót tối mặt trong vòm mũ + nắp đáy tụt nhẹ bên trong vành để không bao giờ lộ khoảng rỗng
+      const liningDome = new THREE.Mesh(new THREE.SphereGeometry(0.111, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.66), liningMat);
+      liningDome.scale.set(1, 1.15, 0.90);
+      g.add(liningDome);
+      const liningCap = new THREE.Mesh(new THREE.CircleGeometry(0.098, 16), liningMat);
+      liningCap.rotation.x = Math.PI / 2;
+      liningCap.position.y = -0.020;
+      g.add(liningCap);
+
       const brim = new THREE.Mesh(new THREE.TorusGeometry(0.106, 0.032, 8, 18), brimMat);
       brim.rotation.x = Math.PI / 2;
       brim.position.y = -0.025;
       g.add(brim);
       const pom = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), brimMat);
-      pom.position.set(0, 0.15, 0);
+      pom.position.set(-0.030, 0.142, 0); // Pom-pom rủ mềm xuống dưới theo trọng lực khi nón gục về trước
       g.add(pom);
       g.scale.setScalar(scale);
       return g;
     };
-    const leftBeanie = createBeanie(0.96, '#7a252d', '#d4be9e');
-    leftBeanie.position.copy(hookLeftBeanie).add(new THREE.Vector3(-0.02, -0.02, 0));
-    leftBeanie.rotation.z = 0.20;
-    leftBeanie.rotation.x = 0.16;
-    coatRack.add(leftBeanie);
+    // Gục mạnh cả 2 nón len ~74°–79° về phía roomFrontDir = (-1, 0, 0), tách thoáng & lệch tự nhiên, neo chặt trên 2 chốt gỗ đỉnh
+    const leftBeaniePivot = new THREE.Group();
+    leftBeaniePivot.position.copy(hookLeftBeanie).add(new THREE.Vector3(0, -0.008, -0.022));
+    leftBeaniePivot.rotation.order = 'YXZ';
+    leftBeaniePivot.rotation.set(0.14, -0.09, THREE.MathUtils.degToRad(79));
+    const leftBeanie = createBeanie(0.96, '#7a252d', '#d4be9e', '#200b0f');
+    leftBeanie.position.set(-0.044, -0.036, 0);
+    leftBeaniePivot.add(leftBeanie);
+    coatRack.add(leftBeaniePivot);
 
-    const rightBeanie = createBeanie(0.96, '#d4be9e', '#7a252d');
-    rightBeanie.position.copy(hookRightBeanie).add(new THREE.Vector3(-0.02, -0.02, 0));
-    rightBeanie.rotation.z = 0.20;
-    rightBeanie.rotation.x = -0.16;
-    coatRack.add(rightBeanie);
+    const rightBeaniePivot = new THREE.Group();
+    rightBeaniePivot.position.copy(hookRightBeanie).add(new THREE.Vector3(0, 0.002, 0.022));
+    rightBeaniePivot.rotation.order = 'YXZ';
+    rightBeaniePivot.rotation.set(-0.10, 0.07, THREE.MathUtils.degToRad(74));
+    const rightBeanie = createBeanie(0.96, '#d4be9e', '#7a252d', '#473e34');
+    rightBeanie.position.set(-0.034, -0.024, 0);
+    rightBeaniePivot.add(rightBeanie);
+    coatRack.add(rightBeaniePivot);
 
     addContactShadow(cabinRoom, coatRackX, coatRackZ, 1.05, 1.05);
 
@@ -2240,11 +3147,31 @@ export function buildLivingRoomFurniture(ctx) {
         if (!cloned) {
           cloned = origMat.clone();
           coatCornerMatMap.set(origMat, cloned);
-          let role = 'wood_leather';
+          let role = origMat.userData?.coatLightRole || 'wood_leather';
           let emissiveHex = '#4a321f';
           let offIntensity = 0.22;
           let onIntensity = 0.06;
-          if (origMat === rackBrassMat) {
+          if (role === 'coat_wool') {
+            emissiveHex = '#5a2228'; offIntensity = 0.25; onIntensity = 0.06;
+          } else if (role === 'coat_lining') {
+            emissiveHex = '#381218'; offIntensity = 0.10; onIntensity = 0.04;
+          } else if (role === 'coat_button') {
+            emissiveHex = '#422c1d'; offIntensity = 0.14; onIntensity = 0.05;
+          } else if (role === 'hanger_wood') {
+            emissiveHex = '#4a321f'; offIntensity = 0.20; onIntensity = 0.06;
+          } else if (role === 'hanger_metal') {
+            emissiveHex = '#3d3528'; offIntensity = 0.08; onIntensity = 0.04;
+          } else if (role === 'scarf_cream') {
+            emissiveHex = '#5c472c'; offIntensity = 0.24; onIntensity = 0.06;
+          } else if (role === 'scarf_burgundy') {
+            emissiveHex = '#662830'; offIntensity = 0.29; onIntensity = 0.06;
+          } else if (role === 'scarf_fringe_cream') {
+            emissiveHex = '#5c472c'; offIntensity = 0.22; onIntensity = 0.05;
+          } else if (role === 'scarf_fringe_burgundy') {
+            emissiveHex = '#64272f'; offIntensity = 0.26; onIntensity = 0.05;
+          } else if (role === 'beanie_lining') {
+            emissiveHex = '#241412'; offIntensity = 0.05; onIntensity = 0.02;
+          } else if (origMat === rackBrassMat) {
             role = 'brass_hook';
             emissiveHex = '#4a321f';
             offIntensity = 0.20;
@@ -2264,25 +3191,10 @@ export function buildLivingRoomFurniture(ctx) {
             emissiveHex = '#5c472c';
             offIntensity = 0.22;
             onIntensity = 0.06;
-          } else if (origMat === fringeMat) {
-            role = 'scarf_fringe';
-            emissiveHex = '#5c472c';
-            offIntensity = 0.22;
-            onIntensity = 0.05;
           } else if (origMat === bootFur) {
             role = 'boot_fur';
             emissiveHex = '#5c472c';
             offIntensity = 0.24;
-            onIntensity = 0.06;
-          } else if (origMat === creamScarfMat) {
-            role = 'scarf_cream';
-            emissiveHex = '#5c472c';
-            offIntensity = 0.24;
-            onIntensity = 0.06;
-          } else if (origMat === burgundyScarfMat) {
-            role = 'scarf_burgundy';
-            emissiveHex = '#5a2228';
-            offIntensity = 0.27;
             onIntensity = 0.06;
           } else {
             const hex = '#' + cloned.color.getHexString();
