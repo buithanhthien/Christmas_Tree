@@ -21,14 +21,14 @@ import { createWalkingCat } from './scene/cat.js';
 import { buildGiftBoxesAndRug } from './scene/gifts.js';
 import { buildChristmasTree } from './scene/tree.js';
 import { buildAtmosphere } from './scene/atmosphere.js';
-import { createVaultCrypto } from './features/vaultCrypto.js';
-import { createAlbumFeature } from './features/album.js';
-import { createLetterFeature } from './features/letter.js';
+import { createVaultCrypto } from './features/vaultCrypto.js?v=safe-open-1';
+import { createAlbumFeature } from './features/album.js?v=safe-open-1';
+import { createLetterFeature } from './features/letter.js?v=safe-open-1';
 import {
   SAFE_RING_REPEAT,
   getSafeRingOffset,
   createSafeAndDoorFeature
-} from './features/safeAndDoor.js';
+} from './features/safeAndDoor.js?v=safe-open-1';
 import { createMusicController } from './audio/music.js';
 
 // Cập nhật nội dung chữ chúc mừng từ CONFIG
@@ -864,20 +864,7 @@ const sceneStartTime = animStartTime;
 const growthAnimationEnd = CONFIG.duration + CONFIG.starGrowDuration + 0.6;
 let prevNow = animStartTime;
 
-function resetAlbumForReplay() {
-  const restoredCamera = albumFeature.resetForReplay();
-  safeFeature.resetForReplay(restoredCamera);
-}
-
 function resetAnimation() {
-  resetFocusState();
-  if (albumFeature.isAlbumOpen() || albumFeature.isAlbumBusy() ||
-      safeState.doorOpen || safeState.unlocked || safeState.doorTransition ||
-      safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition()) {
-    resetAlbumForReplay();
-  }
-  updateCameraFraming(true);
-  vaultFeature.lockVaultMemory();
   animStartTime = performance.now() * 0.001;
 
   for (let i = 0; i < sparkLifeArr.length; i++) {
@@ -901,13 +888,19 @@ function resetAnimation() {
 
 const musicController = createMusicController();
 
-document.getElementById('replay-btn').addEventListener('click', () => {
+const replayBtn = document.getElementById('replay-btn');
+replayBtn.addEventListener('click', () => {
   resetAnimation();
+  replayBtn.blur();
 });
 
 window.addEventListener('keydown', (e) => {
-  if (!letterFeature.isLetterOpen() && !safeFeature.isSafeLockFocused() &&
-      (e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  const target = e.target;
+  if (target instanceof Element && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+    return;
+  }
+  if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R') &&
+      !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
     resetAnimation();
   }
 });
@@ -1212,6 +1205,7 @@ function pickInteractive(event) {
 }
 
 function enterOrSwitchFocus(nextId) {
+  safeFeature.clearSafeOpenFocus();
   const isPoodle = nextId === 'poodle' && poodleFocusRoot;
   const isDogBed = nextId === 'dogBed' && dogBedFocusRoot;
   const isCat = nextId === 'cat' && catFocusRoot;
@@ -1443,7 +1437,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
   if (activeFocusPointers.size >= 2 || event.button !== 0 ||
       albumFeature.isAlbumOpen() || letterFeature.isLetterOpen() ||
       safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition() ||
-      (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+      (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls, #vault-extra, #letter-overlay'))) {
     focusPointerDown = null;
     return;
   }
@@ -1469,8 +1463,8 @@ renderer.domElement.addEventListener('pointerup', (event) => {
     return;
   }
   if (albumFeature.isAlbumOpen() || letterFeature.isLetterOpen() ||
-      safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition() ||
-      (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+      safeFeature.isSafeLockFocused() || safeFeature.isSafeOpenFocused() || safeFeature.hasSafeCameraTransition() ||
+      (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls, #vault-extra, #letter-overlay'))) {
     return;
   }
 
@@ -1576,11 +1570,11 @@ function frame() {
   foliageLightUniforms.uClock.value = time;
   groundUniforms.uTime.value = time;
   if (skyPlaneMatRef) {
-    skyPlaneMatRef.uniforms.uTime.value = time;
+    skyPlaneMatRef.uniforms.uTime.value = sceneTime;
     skyPlaneMatRef.uniforms.uEnableAurora.value = CONFIG.enableAurora ? 1.0 : 0.0;
   }
   if (windowGlassMatRef) {
-    windowGlassMatRef.uniforms.uTime.value = time;
+    windowGlassMatRef.uniforms.uTime.value = sceneTime;
     windowGlassMatRef.uniforms.uTreeWarmth.value = smoothstepJS(0.5, 6.8, time);
   }
 
@@ -1696,11 +1690,11 @@ function frame() {
   if (doorSnowUniforms) doorSnowUniforms.uTime.value = sceneTime;
   updateBokeh(sceneTime, time);
   updateGreetingOverlay(time);
-  updateCabinAccents(time);
+  updateCabinAccents(sceneTime);
 
   // Cập nhật bé mèo Tuxedo đi dạo & cộng delta trượt êm camera khi đang focus 'cat'
   walkingCat.getWorldPosition(_catPosPrev);
-  walkingCat.update(time, dt);
+  walkingCat.update(sceneTime, dt);
   walkingCat.getWorldPosition(_catPosNow);
   _catDelta.subVectors(_catPosNow, _catPosPrev);
   if (currentFocus === 'cat' && !isReturningToOrigin &&

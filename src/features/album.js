@@ -15,6 +15,8 @@ export function createAlbumFeature(ctx) {
     upperShelfHitbox,
     lowerShelfHitbox,
     scrollGroup,
+    scrollGlow,
+    scrollSparkles,
     scrollContactShadow,
     createBeveledBox,
     vaultState
@@ -1399,7 +1401,7 @@ export function createAlbumFeature(ctx) {
   }
 
   function beginAlbumOpen() {
-    if (albumIsOpen || vaultState.albumOpenWaiting || letterIsOpen || !albumRoot || !safeState.doorOpen) return;
+    if (albumIsOpen || vaultState.albumOpenWaiting || ctx.letter.isLetterOpen() || !albumRoot || !safeState.doorOpen) return;
     if (vaultState.albumPagesReady) {
       beginAlbumOpenNow();
       return;
@@ -1416,7 +1418,7 @@ export function createAlbumFeature(ctx) {
   }
 
   function beginAlbumOpenNow() {
-    if (albumIsOpen || letterIsOpen || !albumRoot || !safeState.doorOpen) return;
+    if (albumIsOpen || ctx.letter.isLetterOpen() || !albumRoot || !safeState.doorOpen) return;
     albumIsOpen = true;
     albumClosing = false;
     albumStowStarted = false;

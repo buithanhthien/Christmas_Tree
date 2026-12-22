@@ -292,6 +292,11 @@ export function createVaultCrypto(ctx) {
         vaultLastFailedCode = '';
         if (ctx.safe.isSafeLockFocused() && !safeState.unlocked) scheduleVaultAttempt();
       });
+      ['pointerdown', 'pointerup', 'click'].forEach((type) => {
+        box.addEventListener(type, (event) => {
+          event.stopPropagation();
+        });
+      });
       box.append(label, input);
       document.body.appendChild(box);
       vaultExtraBox = box;

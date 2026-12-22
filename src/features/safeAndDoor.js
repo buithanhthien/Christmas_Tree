@@ -45,6 +45,8 @@ export function createSafeAndDoorFeature(ctx) {
   let safePointerDown = null;
   let safeRingDrag = null;
   let safeLockFocused = false;
+  let safeOpenFocused = false;
+  let safeOpenOutsidePointerDown = null;
   let safeCameraTransition = null;
   let safeSavedCamera = null;
   let doorOpen = false;
@@ -185,6 +187,34 @@ export function createSafeAndDoorFeature(ctx) {
       safeSavedCamera = null;
       renderer.domElement.focus({ preventScroll: true });
     });
+  }
+
+  function leaveSafeOpenView() {
+    if (!safeOpenFocused || !safeSavedCamera || safeCameraTransition || safeState.doorTransition ||
+        ctx.letter.isLetterOpen() || ctx.album.isAlbumOpen()) {
+      return false;
+    }
+    safeOpenFocused = false;
+    safeOpenOutsidePointerDown = null;
+    controls.enabled = false;
+    const saved = safeSavedCamera;
+    startSafeCameraTransition(saved.position, saved.target, 680, () => {
+      controls.minDistance = saved.minDistance;
+      controls.enabled = !ctx.letter.isLetterOpen() && !ctx.album.isAlbumOpen();
+      safeSavedCamera = null;
+      renderer.domElement.focus({ preventScroll: true });
+    });
+    return true;
+  }
+
+  function clearSafeOpenFocus() {
+    if (!safeOpenFocused) return;
+    safeOpenFocused = false;
+    safeOpenOutsidePointerDown = null;
+    if (safeSavedCamera) {
+      controls.minDistance = safeSavedCamera.minDistance;
+      safeSavedCamera = null;
+    }
   }
 
   async function playSafeRollerSound() {
@@ -440,7 +470,19 @@ export function createSafeAndDoorFeature(ctx) {
     if (!safeState.doorOpen) {
       if (upperShelfHitbox) upperShelfHitbox.visible = false;
       if (lowerShelfHitbox) lowerShelfHitbox.visible = false;
-      ctx.album.setAlbumClosedHitboxVisible( false);
+      ctx.album.setAlbumClosedHitboxVisible(false);
+      if (safeOpenFocused && safeSavedCamera && !safeCameraTransition) {
+        safeOpenFocused = false;
+        safeOpenOutsidePointerDown = null;
+        const saved = safeSavedCamera;
+        controls.enabled = false;
+        startSafeCameraTransition(saved.position, saved.target, 680, () => {
+          controls.minDistance = saved.minDistance;
+          controls.enabled = !safeState.doorTransition && !ctx.letter.isLetterOpen() && !ctx.album.isAlbumOpen();
+          safeSavedCamera = null;
+          renderer.domElement.focus({ preventScroll: true });
+        });
+      }
     }
     if (safeHandleGlow) safeHandleGlow.visible = !safeState.doorOpen;
     if (safeHandleSparkles) safeHandleSparkles.visible = !safeState.doorOpen;
@@ -458,17 +500,11 @@ export function createSafeAndDoorFeature(ctx) {
         toAngle: safeHandlePivot.rotation.z + Math.PI * 0.5
       };
       safeLockFocused = false;
+      safeOpenFocused = Boolean(safeSavedCamera);
+      safeOpenOutsidePointerDown = null;
       safeRingDrag = null;
       activeDragRing = -1;
       controls.enabled = false;
-      const saved = safeSavedCamera;
-      if (saved) {
-        startSafeCameraTransition(saved.position, saved.target, 680, () => {
-          controls.minDistance = saved.minDistance;
-          controls.enabled = !safeState.doorTransition;
-          safeSavedCamera = null;
-        });
-      }
       toggleSafeDoor();
     }
 
@@ -529,10 +565,11 @@ export function createSafeAndDoorFeature(ctx) {
 
   renderer.domElement.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || ctx.letter.isLetterOpen() ||
-        (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+        (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls, #vault-extra, #letter-overlay'))) {
       albumPointerDown = null;
       doorPointerDown = null;
       safePointerDown = null;
+      safeOpenOutsidePointerDown = null;
       return;
     }
     if (safeLockFocused) {
@@ -540,6 +577,7 @@ export function createSafeAndDoorFeature(ctx) {
       albumPointerDown = null;
       doorPointerDown = null;
       safePointerDown = null;
+      safeOpenOutsidePointerDown = null;
       if (safeCameraTransition || safeState.unlockTransition) return;
       setSafeRay(event);
       const ringHit = safeRaycaster.intersectObjects(safeRingHitboxes, false)[0];
@@ -564,6 +602,9 @@ export function createSafeAndDoorFeature(ctx) {
     doorPointerDown = ctx.album.isAlbumOpen() ? null : { x: event.clientX, y: event.clientY };
     safePointerDown = ctx.album.isAlbumOpen() ? null : { x: event.clientX, y: event.clientY };
     switchPointerDown = (ctx.album.isAlbumOpen() || ctx.letter.isLetterOpen() || safeLockFocused) ? null : { x: event.clientX, y: event.clientY };
+    safeOpenOutsidePointerDown = (safeOpenFocused && !safeLockFocused && !ctx.album.isAlbumOpen() && !ctx.letter.isLetterOpen() && !safeCameraTransition && !safeState.doorTransition)
+      ? { x: event.clientX, y: event.clientY }
+      : null;
     renderer.domElement.style.cursor = '';
   });
 
@@ -590,12 +631,15 @@ export function createSafeAndDoorFeature(ctx) {
       return;
     }
 
+    const openOutsideStart = safeOpenOutsidePointerDown;
+    safeOpenOutsidePointerDown = null;
+
     if (safePointerDown) {
       const start = safePointerDown;
       safePointerDown = null;
       const distance = Math.hypot(event.clientX - start.x, event.clientY - start.y);
       if (!ctx.letter.isLetterOpen() && !ctx.album.isAlbumOpen() && distance < 8 &&
-          !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+          !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls, #vault-extra, #letter-overlay'))) {
         setSafeRay(event);
         const safeHit = safeRaycaster.intersectObjects(getSafeClickableObjects(), false)[0];
         if (safeHit) {
@@ -620,7 +664,7 @@ export function createSafeAndDoorFeature(ctx) {
       switchPointerDown = null;
       const swDist = Math.hypot(event.clientX - swStart.x, event.clientY - swStart.y);
       if (!ctx.album.isAlbumOpen() && !ctx.letter.isLetterOpen() && !safeLockFocused && wallSwitchRefs && swDist < 6 &&
-          !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+          !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls, #vault-extra, #letter-overlay'))) {
         ctx.setSwitchRay(event);
         const swHit = switchRaycaster.intersectObjects(wallSwitchRefs.hitboxes, false)[0];
         if (swHit && swHit.object.userData.switchId) {
@@ -637,7 +681,7 @@ export function createSafeAndDoorFeature(ctx) {
       doorPointerDown = null;
       const distance = Math.hypot(event.clientX - start.x, event.clientY - start.y);
       if (!ctx.album.isAlbumOpen() && !ctx.letter.isLetterOpen() && distance < 8 &&
-          !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+          !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls, #vault-extra, #letter-overlay'))) {
         setDoorRay(event);
         if (doorHitbox && doorRaycaster.intersectObject(doorHitbox, false).length > 0) {
           albumPointerDown = null;
@@ -659,7 +703,7 @@ export function createSafeAndDoorFeature(ctx) {
           return;
         }
         if (distance >= 8 ||
-            (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+            (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls, #vault-extra, #letter-overlay'))) {
           return;
         }
         setAlbumRay(event);
@@ -675,7 +719,7 @@ export function createSafeAndDoorFeature(ctx) {
         return;
       }
       if (distance < 8 &&
-          !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+          !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls, #vault-extra, #letter-overlay'))) {
         setAlbumRay(event);
         if (safeState.doorOpen && !safeState.doorTransition &&
             albumRaycaster.intersectObject(ctx.album.getAlbumClosedHitbox(), false).length > 0) {
@@ -683,6 +727,12 @@ export function createSafeAndDoorFeature(ctx) {
           return;
         }
       }
+    }
+    if (openOutsideStart && safeOpenFocused && !safeCameraTransition && !safeState.doorTransition &&
+        !ctx.letter.isLetterOpen() && !ctx.album.isAlbumOpen() &&
+        !(event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls, #vault-extra, #letter-overlay')) &&
+        Math.hypot(event.clientX - openOutsideStart.x, event.clientY - openOutsideStart.y) < 8) {
+      leaveSafeOpenView();
     }
   });
 
@@ -692,6 +742,7 @@ export function createSafeAndDoorFeature(ctx) {
     doorPointerDown = null;
     safePointerDown = null;
     switchPointerDown = null;
+    safeOpenOutsidePointerDown = null;
     safeRingDrag = null;
     activeDragRing = -1;
     if (renderer.domElement.hasPointerCapture(event.pointerId)) {
@@ -738,6 +789,9 @@ export function createSafeAndDoorFeature(ctx) {
     if (safeLockFocused) {
       event.preventDefault();
       leaveSafeLock();
+    } else if (safeOpenFocused) {
+      event.preventDefault();
+      leaveSafeOpenView();
     } else if (safeState.doorOpen && !safeState.doorTransition) {
       event.preventDefault();
       toggleSafeDoor();
@@ -758,6 +812,8 @@ export function createSafeAndDoorFeature(ctx) {
     }
     safeCameraTransition = null;
     safeLockFocused = false;
+    safeOpenFocused = false;
+    safeOpenOutsidePointerDown = null;
     safeRingDrag = null;
     activeDragRing = -1;
     safeState.unlockTransition = null;
@@ -782,11 +838,14 @@ export function createSafeAndDoorFeature(ctx) {
     resetSafeCombination,
     toggleSafeDoor,
     leaveSafeLock,
+    leaveSafeOpenView,
+    clearSafeOpenFocus,
     playSafeLatchSound,
     updateDoorMotion,
     updateSafeMotion,
     resetForReplay,
     isSafeLockFocused: () => safeLockFocused,
+    isSafeOpenFocused: () => safeOpenFocused,
     hasSafeCameraTransition: () => Boolean(safeCameraTransition)
   };
 }

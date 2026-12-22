@@ -96,8 +96,17 @@ export function createLetterFeature(ctx) {
 
 
 
-  letterCloseButton.addEventListener('click', () => setLetterOpen(false));
+  letterCloseButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setLetterOpen(false);
+  });
+  ['pointerdown', 'pointerup'].forEach((type) => {
+    letterOverlay.addEventListener(type, (event) => {
+      event.stopPropagation();
+    });
+  });
   letterOverlay.addEventListener('click', (event) => {
+    event.stopPropagation();
     if (event.target === letterOverlay) setLetterOpen(false);
   });
   window.addEventListener('keydown', (event) => {
