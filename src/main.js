@@ -64,8 +64,8 @@ scene.fog = new THREE.FogExp2(CONFIG.colors.fog, 0.016);
 const camera = new THREE.PerspectiveCamera(
   52,
   window.innerWidth / window.innerHeight,
-  0.1,
-  120
+  0.045,
+  90
 );
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -77,23 +77,44 @@ const nearestWallDistance = Math.min(
   CONFIG.livingRoom.backWallZ - roomCenterZ
 );
 controls.enableDamping = true;
-controls.dampingFactor = 0.055;
+controls.dampingFactor = 0.068;
 controls.enablePan = false;
 controls.rotateSpeed = 0.62;
-controls.zoomSpeed = 0.72;
+controls.zoomSpeed = 0.52;
 controls.minAzimuthAngle = -Infinity;
 controls.maxAzimuthAngle = Infinity;
 const MAX_UPWARD_POLAR_ANGLE = Math.PI * 0.61;
 const MIN_CAMERA_FLOOR_Y = 0.35;
+const ROOM_CAM_MARGIN = 0.35;
+const ROOM_CAM_MIN_X = -CONFIG.livingRoom.width * 0.5 + ROOM_CAM_MARGIN;
+const ROOM_CAM_MAX_X = CONFIG.livingRoom.width * 0.5 - ROOM_CAM_MARGIN;
+const ROOM_CAM_MIN_Z = CONFIG.livingRoom.frontWallZ + ROOM_CAM_MARGIN;
+const ROOM_CAM_MAX_Z = CONFIG.livingRoom.backWallZ - ROOM_CAM_MARGIN;
 controls.minPolarAngle = Math.PI * 0.28;
 controls.maxPolarAngle = MAX_UPWARD_POLAR_ANGLE;
-controls.minDistance = 5.4;
+controls.minDistance = 0.62;
 controls.maxDistance = nearestWallDistance - 1.1;
 
 function syncSafeOrbitPolarLimit() {
   const dist = camera.position.distanceTo(controls.target);
   const safeCos = clamp((MIN_CAMERA_FLOOR_Y - controls.target.y) / Math.max(dist, 0.001), -1, 0);
   controls.maxPolarAngle = Math.min(MAX_UPWARD_POLAR_ANGLE, Math.acos(safeCos));
+}
+
+function clampCameraInRoom() {
+  let clamped = false;
+  if (camera.position.y < MIN_CAMERA_FLOOR_Y) {
+    camera.position.y = MIN_CAMERA_FLOOR_Y;
+    clamped = true;
+  }
+  const cx = clamp(camera.position.x, ROOM_CAM_MIN_X, ROOM_CAM_MAX_X);
+  const cz = clamp(camera.position.z, ROOM_CAM_MIN_Z, ROOM_CAM_MAX_Z);
+  if (cx !== camera.position.x || cz !== camera.position.z) {
+    camera.position.x = cx;
+    camera.position.z = cz;
+    clamped = true;
+  }
+  if (clamped) camera.lookAt(controls.target);
 }
 
 function updateCameraFraming(resetPosition = false) {
@@ -125,13 +146,70 @@ function updateCameraFraming(resetPosition = false) {
 updateCameraFraming(true);
 
 const ctx = createAppContext({ CONFIG, renderer, scene, camera, controls });
-controls.addEventListener('change', () => {
-  if (ctx.album?.isAlbumOpen() || ctx.safe?.isSafeLockFocused() || ctx.safe?.hasSafeCameraTransition()) return;
-  syncSafeOrbitPolarLimit();
-  if (camera.position.y < MIN_CAMERA_FLOOR_Y) {
-    camera.position.y = MIN_CAMERA_FLOOR_Y;
-    camera.lookAt(controls.target);
+const FOCUS_DRIFT_TARGET_DIST = 1.15;
+const FOCUS_DRIFT_CAM_DIST = 2.85;
+let focusTransition = null;
+let originView = null;          // { camPos: THREE.Vector3, target: THREE.Vector3 } | null (mốc góc gốc duy nhất)
+let currentFocus = null;        // null | 'couple' | 'poodle'
+let focusAnchor = null;         // { camPos: THREE.Vector3, target: THREE.Vector3 } | null (kiểm tra drift)
+let isReturningToOrigin = false;
+let focusArrived = false;       // Chỉ bật kiểm tra drift sau khi camera đã bay tới focusAnchor
+let pendingReturnOrigin = null; // Giữ tạm originView qua pointerdown 'start' (<= 400ms) nếu user bấm ngay Couple/Poodle giữa lúc đang bay lùi
+let focusPointerDown = null;
+
+function resetFocusState() {
+  focusTransition = null;
+  originView = null;
+  currentFocus = null;
+  focusAnchor = null;
+  isReturningToOrigin = false;
+  focusArrived = false;
+  pendingReturnOrigin = null;
+}
+
+function cancelFocusTransition(fromWheel = false) {
+  if (isReturningToOrigin) {
+    if (!fromWheel && originView) {
+      pendingReturnOrigin = {
+        camPos: originView.camPos.clone(),
+        target: originView.target.clone(),
+        time: performance.now()
+      };
+    } else {
+      pendingReturnOrigin = null;
+    }
+    focusTransition = null;
+    isReturningToOrigin = false;
+    originView = null;
+    currentFocus = null;
+    focusAnchor = null;
+    focusArrived = false;
+    return;
   }
+  focusTransition = null;
+  if (fromWheel) pendingReturnOrigin = null;
+}
+
+function checkFocusDrift() {
+  if (focusTransition || !focusArrived || currentFocus === null || !focusAnchor || focusPointerDown) return;
+  const targetMoved = controls.target.distanceTo(focusAnchor.target);
+  const camMoved = camera.position.distanceTo(focusAnchor.camPos);
+  if (targetMoved > FOCUS_DRIFT_TARGET_DIST || camMoved > FOCUS_DRIFT_CAM_DIST) {
+    originView = null;
+    currentFocus = null;
+    focusAnchor = null;
+    isReturningToOrigin = false;
+    focusArrived = false;
+  }
+}
+
+controls.addEventListener('start', () => cancelFocusTransition(false));
+renderer.domElement.addEventListener('wheel', () => cancelFocusTransition(true), { passive: true });
+controls.addEventListener('change', () => {
+  if (ctx.album?.isAlbumOpen() || ctx.safe?.isSafeLockFocused() || ctx.safe?.hasSafeCameraTransition() || focusTransition) return;
+  syncSafeOrbitPolarLimit();
+  clampCameraInRoom();
+  checkFocusDrift();
 });
 const metallicEnvMap = createProceduralEnvMap(ctx);
 ctx.metallicEnvMap = metallicEnvMap;
@@ -521,10 +599,10 @@ function updateCabinAccents(time) {
     coupleDynamicMats.femaleHairMat.emissiveIntensity = THREE.MathUtils.lerp(0.24, 0.12, ceilingLightBlend);
     coupleDynamicMats.femaleHairInnerMat.emissiveIntensity = THREE.MathUtils.lerp(0.20, 0.10, ceilingLightBlend);
     if (coupleDynamicMats.poodleMainMat) {
-      coupleDynamicMats.poodleMainMat.emissiveIntensity = THREE.MathUtils.lerp(0.42, 0.24, ceilingLightBlend);
+      coupleDynamicMats.poodleMainMat.emissiveIntensity = THREE.MathUtils.lerp(0.46, 0.24, ceilingLightBlend);
     }
     if (coupleDynamicMats.poodleShadeMat) {
-      coupleDynamicMats.poodleShadeMat.emissiveIntensity = THREE.MathUtils.lerp(0.36, 0.18, ceilingLightBlend);
+      coupleDynamicMats.poodleShadeMat.emissiveIntensity = THREE.MathUtils.lerp(0.38, 0.19, ceilingLightBlend);
     }
   }
   if (wallSwitchRefs) {
@@ -695,11 +773,13 @@ function resetAlbumForReplay() {
 }
 
 function resetAnimation() {
+  resetFocusState();
   if (albumFeature.isAlbumOpen() || albumFeature.isAlbumBusy() ||
       safeState.doorOpen || safeState.unlocked || safeState.doorTransition ||
       safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition()) {
     resetAlbumForReplay();
   }
+  updateCameraFraming(true);
   vaultFeature.lockVaultMemory();
   animStartTime = performance.now() * 0.001;
 
@@ -732,6 +812,292 @@ window.addEventListener('keydown', (e) => {
   if (!letterFeature.isLetterOpen() && !safeFeature.isSafeLockFocused() &&
       (e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
     resetAnimation();
+  }
+});
+
+// =========================================================================
+// Click / Tap 1 chạm vào bé Poodle hoặc Cặp đôi -> bay camera mượt lại gần
+// =========================================================================
+const focusRaycaster = new THREE.Raycaster();
+const focusPointer = new THREE.Vector2();
+const activeFocusPointers = new Map();
+
+const femaleAnimEntry = sofaCoupleAnim.find((c) => c.poodle) || null;
+const poodleFocusRoot = femaleAnimEntry?.poodle?.group || null;
+const coupleFocusRoots = sofaCoupleAnim.map((c) => c.person).filter(Boolean);
+
+function isObjectHierarchyVisible(obj) {
+  let cur = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
+function isDescendantOf(obj, ancestor) {
+  let cur = obj;
+  while (cur) {
+    if (cur === ancestor) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function computeMeshOnlyBox3(roots) {
+  const box = new THREE.Box3();
+  const tmpBox = new THREE.Box3();
+  const list = Array.isArray(roots) ? roots : [roots];
+  for (let i = 0; i < list.length; i++) {
+    const root = list[i];
+    if (!root) continue;
+    root.updateWorldMatrix(true, true);
+    root.traverse((child) => {
+      if (!child.isMesh || child.isSprite || !child.geometry || !isObjectHierarchyVisible(child)) return;
+      if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+      if (!child.geometry.boundingBox) return;
+      tmpBox.copy(child.geometry.boundingBox).applyMatrix4(child.matrixWorld);
+      box.union(tmpBox);
+    });
+  }
+  return box;
+}
+
+function getLegacyInteractiveObjects() {
+  const objs = [];
+  if (wallSwitchRefs && wallSwitchRefs.hitboxes) objs.push(...wallSwitchRefs.hitboxes);
+  if (doorHitbox) objs.push(doorHitbox);
+  if (safeDoorHitbox) objs.push(safeDoorHitbox);
+  if (safeHandlePivot) objs.push(safeHandlePivot);
+  if (safeState.doorOpen) {
+    if (upperShelfHitbox) objs.push(upperShelfHitbox);
+    if (lowerShelfHitbox) objs.push(lowerShelfHitbox);
+    if (scrollGroup) objs.push(scrollGroup);
+    const closedAlbumHit = albumFeature.getAlbumClosedHitbox();
+    if (closedAlbumHit && !safeState.doorTransition) objs.push(closedAlbumHit);
+  }
+  return objs;
+}
+
+function clampFocusCameraPos(pos) {
+  pos.y = Math.max(MIN_CAMERA_FLOOR_Y, pos.y);
+  pos.x = clamp(pos.x, ROOM_CAM_MIN_X, ROOM_CAM_MAX_X);
+  pos.z = clamp(pos.z, ROOM_CAM_MIN_Z, ROOM_CAM_MAX_Z);
+  return pos;
+}
+
+function raycastFocusResult(event) {
+  if (!poodleFocusRoot && !coupleFocusRoots.length) return { kind: 'outside' };
+  const rect = renderer.domElement.getBoundingClientRect();
+  focusPointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  focusPointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  focusRaycaster.setFromCamera(focusPointer, camera);
+
+  // 1. Ưu tiên tuyệt đối các vật thể tương tác cũ (công tắc, két sắt, cửa vòm, album, cuộn thư)
+  const legacyHits = focusRaycaster.intersectObjects(getLegacyInteractiveObjects(), true);
+  const nearestLegacyDist = legacyHits.length ? legacyHits[0].distance : Infinity;
+
+  // 2. Kiểm tra bé Poodle (lọc bỏ THREE.Sprite như 3 chữ z Z z để không bắt nhầm khoảng không)
+  let poodleHit = null;
+  let poodleSpriteHit = null;
+  if (poodleFocusRoot) {
+    const pHits = focusRaycaster.intersectObject(poodleFocusRoot, true);
+    poodleHit = pHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
+    poodleSpriteHit = pHits.find((h) => h.object && h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
+  }
+
+  // 3. Kiểm tra Cặp đôi (loại trừ phần thuộc Poodle và Sprite)
+  let coupleHit = null;
+  if (coupleFocusRoots.length) {
+    const cHits = focusRaycaster.intersectObjects(coupleFocusRoots, true);
+    coupleHit = cHits.find((h) =>
+      h.object && h.object.isMesh && !h.object.isSprite &&
+      isObjectHierarchyVisible(h.object) &&
+      (!poodleFocusRoot || !isDescendantOf(h.object, poodleFocusRoot))
+    ) || null;
+  }
+
+  const candidate = poodleHit ? { kind: 'poodle', hit: poodleHit } : (coupleHit ? { kind: 'couple', hit: coupleHit } : null);
+  if (candidate) {
+    if (nearestLegacyDist <= candidate.hit.distance) return { kind: 'legacy' };
+    return { kind: candidate.kind };
+  }
+  if (nearestLegacyDist < Infinity) return { kind: 'legacy' };
+  if (poodleSpriteHit) return { kind: 'ignore' };
+  return { kind: 'outside' };
+}
+
+function enterOrSwitchFocus(nextId) {
+  const isPoodle = nextId === 'poodle' && poodleFocusRoot;
+  const box = computeMeshOnlyBox3(isPoodle ? poodleFocusRoot : coupleFocusRoots);
+  if (box.isEmpty()) return;
+
+  // Chỉ chụp originView đúng 1 lần khi đi từ góc tự do (không ghi đè khi chuyển Couple <-> Poodle hoặc bấm lúc đang bay dở)
+  if (originView === null) {
+    if (pendingReturnOrigin && performance.now() - pendingReturnOrigin.time <= 400) {
+      originView = {
+        camPos: pendingReturnOrigin.camPos.clone(),
+        target: pendingReturnOrigin.target.clone()
+      };
+    } else {
+      originView = {
+        camPos: camera.position.clone(),
+        target: controls.target.clone()
+      };
+    }
+  }
+  pendingReturnOrigin = null;
+
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+
+  // Hướng mặt phía trước (world forward) của cô gái / sofa
+  const refObj = femaleAnimEntry?.person || coupleFocusRoots[0];
+  const forward = new THREE.Vector3(0, 0, -1);
+  if (refObj) {
+    refObj.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+    forward.normalize();
+  }
+
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const tanHalfV = Math.tan(vFov * 0.5);
+  const tanHalfH = tanHalfV * Math.max(camera.aspect, 0.45);
+
+  const endTarget = center.clone();
+  let dist;
+  let yawOffsetRad;
+  let elevOffsetY;
+
+  if (isPoodle) {
+    // Khung hình cận bé Poodle (~45–55% khung hình): rõ mắt nhắm u u, mũi đen, chỏm lông & tay vuốt
+    endTarget.y += size.y * 0.08;
+    const distV = (size.y * 0.5) / (tanHalfV * 0.24);
+    const distH = (size.x * 0.5) / (tanHalfH * 0.28);
+    dist = clamp(Math.max(distV, distH), controls.minDistance + 0.12, 1.15);
+    yawOffsetRad = THREE.MathUtils.degToRad(-14); // Chếch nhẹ về phía đầu bé Poodle (bên trái màn hình)
+    elevOffsetY = 0.20;
+  } else {
+    // Khung hình chân dung ấm áp bao trọn cặp đôi + bé Poodle trên đùi
+    endTarget.y += size.y * 0.06;
+    const distV = (size.y * 0.5) / (tanHalfV * 0.37);
+    const distH = (size.x * 0.5) / (tanHalfH * 0.36);
+    dist = clamp(Math.max(distV, distH), 1.95, 2.75);
+    yawOffsetRad = THREE.MathUtils.degToRad(-10);
+    elevOffsetY = 0.24;
+  }
+
+  const viewDir = forward.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawOffsetRad).normalize();
+  const endPos = endTarget.clone().addScaledVector(viewDir, dist);
+  endPos.y = endTarget.y + elevOffsetY;
+  clampFocusCameraPos(endPos);
+
+  isReturningToOrigin = false;
+  currentFocus = nextId;
+  focusArrived = false;
+  focusAnchor = { camPos: endPos.clone(), target: endTarget.clone() };
+
+  focusTransition = {
+    startTime: performance.now(),
+    duration: 760,
+    startPos: camera.position.clone(),
+    endPos,
+    startTarget: controls.target.clone(),
+    endTarget
+  };
+}
+
+function exitFocus() {
+  if (originView === null || isReturningToOrigin) return false;
+  pendingReturnOrigin = null;
+  const endPos = clampFocusCameraPos(originView.camPos.clone());
+  const endTarget = originView.target.clone();
+
+  currentFocus = null;
+  focusAnchor = null;
+  focusArrived = false;
+  isReturningToOrigin = true;
+
+  focusTransition = {
+    startTime: performance.now(),
+    duration: 680,
+    startPos: camera.position.clone(),
+    endPos,
+    startTarget: controls.target.clone(),
+    endTarget
+  };
+  return true;
+}
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  activeFocusPointers.set(event.pointerId, true);
+  if (activeFocusPointers.size >= 2 || event.button !== 0 ||
+      albumFeature.isAlbumOpen() || letterFeature.isLetterOpen() ||
+      safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition() ||
+      (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+    focusPointerDown = null;
+    return;
+  }
+  focusPointerDown = {
+    pointerId: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    time: performance.now()
+  };
+});
+
+renderer.domElement.addEventListener('pointerup', (event) => {
+  activeFocusPointers.delete(event.pointerId);
+  if (!focusPointerDown || event.pointerId !== focusPointerDown.pointerId) return;
+  const start = focusPointerDown;
+  focusPointerDown = null;
+  if (activeFocusPointers.size > 0) return;
+
+  const moveDist = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+  const elapsedMs = performance.now() - start.time;
+  if (moveDist > 6 || elapsedMs > 350) {
+    pendingReturnOrigin = null;
+    return;
+  }
+  if (albumFeature.isAlbumOpen() || letterFeature.isLetterOpen() ||
+      safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition() ||
+      (event.target instanceof Element && event.target.closest('#music-btn, #replay-btn, #album-controls'))) {
+    return;
+  }
+
+  const res = raycastFocusResult(event);
+  if (res.kind === 'legacy' || res.kind === 'ignore') return;
+  if (res.kind === 'poodle' || res.kind === 'couple') {
+    if (res.kind === currentFocus) {
+      exitFocus();
+    } else {
+      enterOrSwitchFocus(res.kind);
+    }
+  } else if (res.kind === 'outside') {
+    pendingReturnOrigin = null;
+    if (currentFocus !== null) {
+      exitFocus();
+    }
+  }
+});
+
+renderer.domElement.addEventListener('pointercancel', (event) => {
+  activeFocusPointers.delete(event.pointerId);
+  focusPointerDown = null;
+});
+
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (event.buttons !== 0 || activeFocusPointers.size > 0 ||
+      albumFeature.isAlbumOpen() || letterFeature.isLetterOpen() ||
+      safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition()) {
+    return;
+  }
+  if (renderer.domElement.style.cursor === '') {
+    const res = raycastFocusResult(event);
+    if (res.kind === 'poodle' || res.kind === 'couple') {
+      renderer.domElement.style.cursor = 'pointer';
+    }
   }
 });
 window.addEventListener('resize', () => {
@@ -919,12 +1285,32 @@ function frame() {
   updateCabinAccents(time);
 
   if (!albumFeature.isAlbumOpen() && !safeFeature.isSafeLockFocused() && !safeFeature.hasSafeCameraTransition()) {
-    syncSafeOrbitPolarLimit();
-    controls.update();
-    if (camera.position.y < MIN_CAMERA_FLOOR_Y) {
-      camera.position.y = MIN_CAMERA_FLOOR_Y;
+    if (focusTransition) {
+      const elapsed = performance.now() - focusTransition.startTime;
+      const t = clamp(elapsed / focusTransition.duration, 0, 1);
+      const e = easeOutCubic(t);
+      camera.position.lerpVectors(focusTransition.startPos, focusTransition.endPos, e);
+      controls.target.lerpVectors(focusTransition.startTarget, focusTransition.endTarget, e);
+      syncSafeOrbitPolarLimit();
       camera.lookAt(controls.target);
+      if (t >= 1) {
+        focusTransition = null;
+        if (isReturningToOrigin) {
+          isReturningToOrigin = false;
+          originView = null;
+          focusArrived = false;
+        } else if (currentFocus !== null) {
+          focusArrived = true;
+        }
+        controls.update();
+      }
+    } else {
+      syncSafeOrbitPolarLimit();
+      controls.update();
+      clampCameraInRoom();
     }
+  } else if (focusTransition) {
+    resetFocusState();
   }
   albumFeature.updateAlbumMotion(performance.now());
   safeFeature.updateDoorMotion(performance.now());
