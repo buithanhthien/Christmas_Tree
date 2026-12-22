@@ -16,6 +16,8 @@ import { createProceduralEnvMap } from './scene/envMap.js';
 import { buildRoomAndDecor } from './scene/room.js';
 import { buildLivingRoomFurniture } from './scene/furniture.js';
 import { buildRearSeatingAndTeaTable } from './scene/seatingAndCouple.js';
+import { createDogBed } from './scene/dogBed.js';
+import { createWalkingCat } from './scene/cat.js';
 import { buildGiftBoxesAndRug } from './scene/gifts.js';
 import { buildChristmasTree } from './scene/tree.js';
 import { buildAtmosphere } from './scene/atmosphere.js';
@@ -154,8 +156,13 @@ let currentFocus = null;        // null | 'couple' | 'poodle'
 let focusAnchor = null;         // { camPos: THREE.Vector3, target: THREE.Vector3 } | null (kiểm tra drift)
 let isReturningToOrigin = false;
 let focusArrived = false;       // Chỉ bật kiểm tra drift sau khi camera đã bay tới focusAnchor
-let pendingReturnOrigin = null; // Giữ tạm originView qua pointerdown 'start' (<= 400ms) nếu user bấm ngay Couple/Poodle giữa lúc đang bay lùi
+let pendingReturnOrigin = null; // Giữ tạm originView qua pointerdown 'start' (<= 400ms) nếu user bấm ngay Couple/Poodle/dogBed/cat giữa lúc đang bay lùi
 let focusPointerDown = null;
+let isUserDraggingControls = false;
+const _catPosPrev = new THREE.Vector3();
+const _catPosNow = new THREE.Vector3();
+const _catDelta = new THREE.Vector3();
+const _catTmpFwd = new THREE.Vector3();
 
 function resetFocusState() {
   focusTransition = null;
@@ -203,7 +210,13 @@ function checkFocusDrift() {
   }
 }
 
-controls.addEventListener('start', () => cancelFocusTransition(false));
+controls.addEventListener('start', () => {
+  isUserDraggingControls = true;
+  cancelFocusTransition(false);
+});
+controls.addEventListener('end', () => {
+  isUserDraggingControls = false;
+});
 renderer.domElement.addEventListener('wheel', () => cancelFocusTransition(true), { passive: true });
 controls.addEventListener('change', () => {
   if (ctx.album?.isAlbumOpen() || ctx.safe?.isSafeLockFocused() || ctx.safe?.hasSafeCameraTransition() || focusTransition) return;
@@ -392,6 +405,14 @@ const {
   scrollContactShadow,
   albumChairRefs
 } = buildRearSeatingAndTeaTable(ctx));
+
+const dogBed = createDogBed();
+dogBed.group.position.set(-8.55, 0, -0.95);
+dogBed.group.rotation.y = 1.12; // ~64° hướng lối khuyết ra giữa phòng / phía cây thông Noel
+scene.add(dogBed.group);
+
+const walkingCat = createWalkingCat();
+scene.add(walkingCat.group);
 
 Object.assign(ctx, {
   safeRoot,
@@ -605,6 +626,8 @@ function updateCabinAccents(time) {
       coupleDynamicMats.poodleShadeMat.emissiveIntensity = THREE.MathUtils.lerp(0.38, 0.19, ceilingLightBlend);
     }
   }
+  dogBed.setCeilingLight(ceilingLightBlend);
+  walkingCat.setCeilingLight(ceilingLightBlend);
   if (wallSwitchRefs) {
     wallSwitchRefs.ceilingPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, ceilingLightBlend);
     wallSwitchRefs.floorPivot.rotation.z = THREE.MathUtils.lerp(-0.24, 0.24, floorLampBlend);
@@ -825,6 +848,8 @@ const activeFocusPointers = new Map();
 const femaleAnimEntry = sofaCoupleAnim.find((c) => c.poodle) || null;
 const poodleFocusRoot = femaleAnimEntry?.poodle?.group || null;
 const coupleFocusRoots = sofaCoupleAnim.map((c) => c.person).filter(Boolean);
+const dogBedFocusRoot = dogBed.group;
+const catFocusRoot = walkingCat.group;
 
 function isObjectHierarchyVisible(obj) {
   let cur = obj;
@@ -887,7 +912,7 @@ function clampFocusCameraPos(pos) {
 }
 
 function raycastFocusResult(event) {
-  if (!poodleFocusRoot && !coupleFocusRoots.length) return { kind: 'outside' };
+  if (!poodleFocusRoot && !coupleFocusRoots.length && !dogBedFocusRoot && !catFocusRoot) return { kind: 'outside' };
   const rect = renderer.domElement.getBoundingClientRect();
   focusPointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
   focusPointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -917,7 +942,27 @@ function raycastFocusResult(event) {
     ) || null;
   }
 
-  const candidate = poodleHit ? { kind: 'poodle', hit: poodleHit } : (coupleHit ? { kind: 'couple', hit: coupleHit } : null);
+  // 4. Kiểm tra ổ ngủ Teacup Poodle cạnh lò sưởi (lọc bỏ Sprite)
+  let dogBedHit = null;
+  if (dogBedFocusRoot) {
+    const bHits = focusRaycaster.intersectObject(dogBedFocusRoot, true);
+    dogBedHit = bHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
+  }
+
+  // 5. Kiểm tra bé mèo Tuxedo đi dạo quanh cây thông (lọc bỏ Sprite)
+  let catHit = null;
+  if (catFocusRoot) {
+    const kHits = focusRaycaster.intersectObject(catFocusRoot, true);
+    catHit = kHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
+  }
+
+  const candidate = poodleHit
+    ? { kind: 'poodle', hit: poodleHit }
+    : (coupleHit
+      ? { kind: 'couple', hit: coupleHit }
+      : (dogBedHit
+        ? { kind: 'dogBed', hit: dogBedHit }
+        : (catHit ? { kind: 'cat', hit: catHit } : null)));
   if (candidate) {
     if (nearestLegacyDist <= candidate.hit.distance) return { kind: 'legacy' };
     return { kind: candidate.kind };
@@ -929,10 +974,14 @@ function raycastFocusResult(event) {
 
 function enterOrSwitchFocus(nextId) {
   const isPoodle = nextId === 'poodle' && poodleFocusRoot;
-  const box = computeMeshOnlyBox3(isPoodle ? poodleFocusRoot : coupleFocusRoots);
+  const isDogBed = nextId === 'dogBed' && dogBedFocusRoot;
+  const isCat = nextId === 'cat' && catFocusRoot;
+  const box = computeMeshOnlyBox3(
+    isPoodle ? poodleFocusRoot : (isDogBed ? dogBedFocusRoot : (isCat ? catFocusRoot : coupleFocusRoots))
+  );
   if (box.isEmpty()) return;
 
-  // Chỉ chụp originView đúng 1 lần khi đi từ góc tự do (không ghi đè khi chuyển Couple <-> Poodle hoặc bấm lúc đang bay dở)
+  // Chỉ chụp originView đúng 1 lần khi đi từ góc tự do (không ghi đè khi chuyển giữa couple/poodle/dogBed/cat hoặc bấm lúc đang bay dở)
   if (originView === null) {
     if (pendingReturnOrigin && performance.now() - pendingReturnOrigin.time <= 400) {
       originView = {
@@ -951,8 +1000,8 @@ function enterOrSwitchFocus(nextId) {
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
 
-  // Hướng mặt phía trước (world forward) của cô gái / sofa
-  const refObj = femaleAnimEntry?.person || coupleFocusRoots[0];
+  // Hướng mặt phía trước (world forward) của cô gái / sofa hoặc lối vào ổ ngủ
+  const refObj = isDogBed ? dogBedFocusRoot : (femaleAnimEntry?.person || coupleFocusRoots[0]);
   const forward = new THREE.Vector3(0, 0, -1);
   if (refObj) {
     refObj.getWorldDirection(forward);
@@ -968,7 +1017,7 @@ function enterOrSwitchFocus(nextId) {
   const endTarget = center.clone();
   let dist;
   let yawOffsetRad;
-  let elevOffsetY;
+  let endPos;
 
   if (isPoodle) {
     // Khung hình cận bé Poodle (~45–55% khung hình): rõ mắt nhắm u u, mũi đen, chỏm lông & tay vuốt
@@ -977,7 +1026,36 @@ function enterOrSwitchFocus(nextId) {
     const distH = (size.x * 0.5) / (tanHalfH * 0.28);
     dist = clamp(Math.max(distV, distH), controls.minDistance + 0.12, 1.15);
     yawOffsetRad = THREE.MathUtils.degToRad(-14); // Chếch nhẹ về phía đầu bé Poodle (bên trái màn hình)
-    elevOffsetY = 0.20;
+    const viewDir = forward.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawOffsetRad).normalize();
+    endPos = endTarget.clone().addScaledVector(viewDir, dist);
+    endPos.y = endTarget.y + 0.20;
+  } else if (isDogBed) {
+    // Khung hình chéo từ trên xuống (~34°) nhìn gọn trọn lòng nệm kem ấm, xương bông, bóng len, chăn đỏ đô & bát sứ
+    endTarget.y += size.y * 0.12;
+    const spanXZ = Math.max(size.x, size.z);
+    const distV = (size.y * 0.5) / (tanHalfV * 0.22);
+    const distH = (spanXZ * 0.5) / (tanHalfH * 0.30);
+    dist = clamp(Math.max(distV, distH), controls.minDistance + 0.22, 1.55);
+    yawOffsetRad = THREE.MathUtils.degToRad(-8);
+    const elevRad = THREE.MathUtils.degToRad(34);
+    const viewDir = forward.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawOffsetRad).normalize();
+    endPos = endTarget.clone().addScaledVector(viewDir, dist * Math.cos(elevRad));
+    endPos.y = endTarget.y + dist * Math.sin(elevRad);
+  } else if (isCat) {
+    // Khung hình ngoài cung đường đi, chếch chéo trước ~32° theo hướng mặt mèo, nâng ~22° thấy trọn mặt, mắt vàng & chuông
+    endTarget.y += size.y * 0.14;
+    const spanXZ = Math.max(size.x, size.z);
+    const distV = (size.y * 0.5) / (tanHalfV * 0.23);
+    const distH = (spanXZ * 0.5) / (tanHalfH * 0.28);
+    dist = clamp(Math.max(distV, distH), controls.minDistance + 0.16, 1.25);
+    const radialOut = new THREE.Vector3(center.x, 0, center.z);
+    if (radialOut.lengthSq() < 1e-4) radialOut.set(0, 0, 1);
+    radialOut.normalize();
+    walkingCat.getForward(_catTmpFwd);
+    const viewDir = radialOut.clone().multiplyScalar(0.62).addScaledVector(_catTmpFwd, 0.78).normalize();
+    const elevRad = THREE.MathUtils.degToRad(22);
+    endPos = endTarget.clone().addScaledVector(viewDir, dist * Math.cos(elevRad));
+    endPos.y = endTarget.y + dist * Math.sin(elevRad);
   } else {
     // Khung hình chân dung ấm áp bao trọn cặp đôi + bé Poodle trên đùi
     endTarget.y += size.y * 0.06;
@@ -985,12 +1063,10 @@ function enterOrSwitchFocus(nextId) {
     const distH = (size.x * 0.5) / (tanHalfH * 0.36);
     dist = clamp(Math.max(distV, distH), 1.95, 2.75);
     yawOffsetRad = THREE.MathUtils.degToRad(-10);
-    elevOffsetY = 0.24;
+    const viewDir = forward.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawOffsetRad).normalize();
+    endPos = endTarget.clone().addScaledVector(viewDir, dist);
+    endPos.y = endTarget.y + 0.24;
   }
-
-  const viewDir = forward.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawOffsetRad).normalize();
-  const endPos = endTarget.clone().addScaledVector(viewDir, dist);
-  endPos.y = endTarget.y + elevOffsetY;
   clampFocusCameraPos(endPos);
 
   isReturningToOrigin = false;
@@ -1068,7 +1144,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
 
   const res = raycastFocusResult(event);
   if (res.kind === 'legacy' || res.kind === 'ignore') return;
-  if (res.kind === 'poodle' || res.kind === 'couple') {
+  if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat') {
     if (res.kind === currentFocus) {
       exitFocus();
     } else {
@@ -1095,7 +1171,7 @@ renderer.domElement.addEventListener('pointermove', (event) => {
   }
   if (renderer.domElement.style.cursor === '') {
     const res = raycastFocusResult(event);
-    if (res.kind === 'poodle' || res.kind === 'couple') {
+    if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat') {
       renderer.domElement.style.cursor = 'pointer';
     }
   }
@@ -1283,6 +1359,33 @@ function frame() {
   updateBokeh(sceneTime, time);
   updateGreetingOverlay(time);
   updateCabinAccents(time);
+
+  // Cập nhật bé mèo Tuxedo đi dạo & cộng delta trượt êm camera khi đang focus 'cat'
+  walkingCat.getWorldPosition(_catPosPrev);
+  walkingCat.update(time, dt);
+  walkingCat.getWorldPosition(_catPosNow);
+  _catDelta.subVectors(_catPosNow, _catPosPrev);
+  if (currentFocus === 'cat' && !isReturningToOrigin &&
+      !albumFeature.isAlbumOpen() && !safeFeature.isSafeLockFocused() && !safeFeature.hasSafeCameraTransition() &&
+      _catDelta.lengthSq() > 1e-10) {
+    if (focusTransition) {
+      focusTransition.endPos.add(_catDelta);
+      focusTransition.endTarget.add(_catDelta);
+      clampFocusCameraPos(focusTransition.endPos);
+      if (focusAnchor) {
+        focusAnchor.camPos.add(_catDelta);
+        focusAnchor.target.add(_catDelta);
+      }
+    } else if (!isUserDraggingControls) {
+      controls.target.add(_catDelta);
+      camera.position.add(_catDelta);
+      clampFocusCameraPos(camera.position);
+      if (focusAnchor) {
+        focusAnchor.target.add(_catDelta);
+        focusAnchor.camPos.add(_catDelta);
+      }
+    }
+  }
 
   if (!albumFeature.isAlbumOpen() && !safeFeature.isSafeLockFocused() && !safeFeature.hasSafeCameraTransition()) {
     if (focusTransition) {
