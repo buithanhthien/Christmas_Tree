@@ -2120,7 +2120,7 @@ export function buildLivingRoomFurniture(ctx) {
     };
 
     const woolCoatTex = createWoolCoatTextures(6203);
-    const coatWoolMat = new THREE.MeshPhysicalMaterial({
+    const coatWoolMat = new THREE.MeshStandardMaterial({
       map: woolCoatTex.map,
       bumpMap: woolCoatTex.bumpMap,
       bumpScale: 0.012,
@@ -2130,9 +2130,6 @@ export function buildLivingRoomFurniture(ctx) {
       emissiveIntensity: 0.25,
       roughness: 0.92,
       metalness: 0,
-      sheen: 0.28,
-      sheenRoughness: 0.82,
-      sheenColor: new THREE.Color('#9c4c56'),
       vertexColors: true
     });
     coatWoolMat.userData.coatLightRole = 'coat_wool';
@@ -2176,7 +2173,7 @@ export function buildLivingRoomFurniture(ctx) {
     hangerMetalMat.userData.coatLightRole = 'hanger_metal';
 
     const creamKnitTex = createRibbedKnitTextures(7411, '#e5d6bb', '#b8a586', '#f4ead6');
-    const creamScarfMat = new THREE.MeshPhysicalMaterial({
+    const creamScarfMat = new THREE.MeshStandardMaterial({
       map: creamKnitTex.map,
       bumpMap: creamKnitTex.bumpMap,
       bumpScale: 0.015,
@@ -2186,15 +2183,12 @@ export function buildLivingRoomFurniture(ctx) {
       emissiveIntensity: 0.24,
       roughness: 0.94,
       metalness: 0,
-      sheen: 0.22,
-      sheenRoughness: 0.88,
-      sheenColor: new THREE.Color('#f7eedb'),
       vertexColors: true
     });
     creamScarfMat.userData.coatLightRole = 'scarf_cream';
 
     const burgundyKnitTex = createRibbedKnitTextures(7489, '#8e3c46', '#5a222a', '#b65e69');
-    const burgundyScarfMat = new THREE.MeshPhysicalMaterial({
+    const burgundyScarfMat = new THREE.MeshStandardMaterial({
       map: burgundyKnitTex.map,
       bumpMap: burgundyKnitTex.bumpMap,
       bumpScale: 0.018,
@@ -2204,9 +2198,6 @@ export function buildLivingRoomFurniture(ctx) {
       emissiveIntensity: 0.29,
       roughness: 0.92,
       metalness: 0,
-      sheen: 0.34,
-      sheenRoughness: 0.80,
-      sheenColor: new THREE.Color('#c4707a'),
       vertexColors: true
     });
     burgundyScarfMat.userData.coatLightRole = 'scarf_burgundy';
@@ -3847,7 +3838,7 @@ export function buildLivingRoomFurniture(ctx) {
 
     const safeNumberCanvas = document.createElement('canvas');
     const safeTextureMaxSize = renderer.capabilities.maxTextureSize || 4096;
-    safeNumberCanvas.width = Math.min(16384, safeTextureMaxSize);
+    safeNumberCanvas.width = Math.min(4096, safeTextureMaxSize);
     const safeRollerRadius = 0.285;
     const safeRollerHeight = 0.12;
     const safeRollerArcLength = safeRollerRadius * Math.PI * 2 / 3;

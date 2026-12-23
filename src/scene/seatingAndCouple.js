@@ -119,7 +119,7 @@ export function buildRearSeatingAndTeaTable(ctx) {
       const bump = boucleTex.bumpMap.clone();
       bump.needsUpdate = true;
       bump.repeat.set(repeat, repeat);
-      return new THREE.MeshPhysicalMaterial({
+      return new THREE.MeshStandardMaterial({
         map,
         bumpMap: bump,
         bumpScale: 0.011,
@@ -127,10 +127,7 @@ export function buildRearSeatingAndTeaTable(ctx) {
         emissive,
         emissiveIntensity,
         roughness: 0.93,
-        metalness: 0.0,
-        sheen: 0.72,
-        sheenRoughness: 0.84,
-        sheenColor
+        metalness: 0.0
       });
     };
 
@@ -498,7 +495,7 @@ export function buildRearSeatingAndTeaTable(ctx) {
     }));
 
     // --- 2. DỰNG LẠI CHIẾC CHĂN LEN ĐỎ ĐÔ #722F37 KHỐI VẢI DÀY THẬT (CLOSED SOLID SHELL, OFFSET DƯƠNG CỨNG >= +0.026, HẾT XUYÊN 100%) ---
-    const blanketMat = new THREE.MeshPhysicalMaterial({
+    const blanketMat = new THREE.MeshStandardMaterial({
       map: boucleTex.map,
       bumpMap: boucleTex.bumpMap,
       bumpScale: 0.012,
@@ -506,10 +503,7 @@ export function buildRearSeatingAndTeaTable(ctx) {
       emissive: '#581622',
       emissiveIntensity: 0.26,
       roughness: 0.90,
-      metalness: 0.0,
-      sheen: 0.55,
-      sheenRoughness: 0.85,
-      sheenColor: '#ab4e5a'
+      metalness: 0.0
     });
 
     // Đo đúng biên thực tế của tay vịn trái & đệm trái, ép khoảng hở cứng +0.028 ra ngoài mọi mặt (tuyệt đối không chọc thủng đỉnh tay vịn hay đệm kem)

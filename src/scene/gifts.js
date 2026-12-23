@@ -57,12 +57,10 @@ export function buildGiftBoxesAndRug(ctx) {
       if (!ribbonMatCache.has(hex)) {
         ribbonMatCache.set(
           hex,
-          new THREE.MeshPhysicalMaterial({
+          new THREE.MeshStandardMaterial({
             color: new THREE.Color(hex),
             roughness: 0.22,
             metalness: 0.72,
-            clearcoat: 0.7,
-            clearcoatRoughness: 0.12,
             envMap: metallicEnvMap,
             envMapIntensity: 1.35
           })

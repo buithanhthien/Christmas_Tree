@@ -751,20 +751,17 @@ export function buildRoomAndDecor(ctx) {
     safeWallTexture.colorSpace = THREE.SRGBColorSpace;
 
     const closedWallMat = new THREE.MeshLambertMaterial({
-      map: plankWallTexture,
-      side: THREE.DoubleSide
+      map: plankWallTexture
     });
     const doorWallMat = new THREE.MeshLambertMaterial({
       map: rightWallTexture,
       transparent: true,
-      alphaTest: 0.5,
-      side: THREE.DoubleSide
+      alphaTest: 0.5
     });
     const safeWallMat = new THREE.MeshLambertMaterial({
       map: safeWallTexture,
       transparent: true,
-      alphaTest: 0.5,
-      side: THREE.DoubleSide
+      alphaTest: 0.5
     });
     const sideLeft = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, WALL_H), safeWallMat);
     sideLeft.position.set(-ROOM_W / 2, WALL_H / 2, ROOM_CENTER_Z);
@@ -783,8 +780,7 @@ export function buildRoomAndDecor(ctx) {
 
     const ceilingMat = new THREE.MeshLambertMaterial({
       map: plankWallTexture,
-      color: new THREE.Color('#aa8a6c'),
-      side: THREE.DoubleSide
+      color: new THREE.Color('#aa8a6c')
     });
     const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_D), ceilingMat);
     ceiling.position.set(0, ROOM_CEILING_Y, ROOM_CENTER_Z);

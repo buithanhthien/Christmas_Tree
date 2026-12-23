@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from './config.js';
 import { createAppContext } from './context.js';
 import {
@@ -13,12 +14,12 @@ import {
   easeOutBack
 } from './utils/math.js';
 import { createProceduralEnvMap } from './scene/envMap.js';
-import { buildRoomAndDecor } from './scene/room.js';
-import { buildLivingRoomFurniture } from './scene/furniture.js?v=fireplace-zoom-1';
-import { buildRearSeatingAndTeaTable } from './scene/seatingAndCouple.js';
+import { buildRoomAndDecor } from './scene/room.js?v=perf-opt-1';
+import { buildLivingRoomFurniture } from './scene/furniture.js?v=perf-opt-1';
+import { buildRearSeatingAndTeaTable } from './scene/seatingAndCouple.js?v=perf-opt-1';
 import { createDogBed } from './scene/dogBed.js';
 import { createWalkingCat } from './scene/cat.js';
-import { buildGiftBoxesAndRug } from './scene/gifts.js';
+import { buildGiftBoxesAndRug } from './scene/gifts.js?v=perf-opt-1';
 import { buildChristmasTree } from './scene/tree.js';
 import { buildAtmosphere } from './scene/atmosphere.js';
 import { createVaultCrypto } from './features/vaultCrypto.js?v=safe-open-1';
@@ -838,8 +839,8 @@ function createComposer() {
   const pixelRatio = renderer.getPixelRatio();
   const width = Math.max(1, Math.floor(window.innerWidth * pixelRatio));
   const height = Math.max(1, Math.floor(window.innerHeight * pixelRatio));
-  const bloomWidth = Math.max(1, Math.floor(width * 0.7));
-  const bloomHeight = Math.max(1, Math.floor(height * 0.7));
+  const bloomWidth = Math.max(1, Math.floor(width * 0.55));
+  const bloomHeight = Math.max(1, Math.floor(height * 0.55));
 
   const rt = new THREE.WebGLRenderTarget(width, height, {
     type: THREE.HalfFloatType,
@@ -1145,6 +1146,111 @@ if (fireplaceGroup) {
   if (!combined.isEmpty()) fireplaceWorldBox = combined.clone();
 }
 
+// Broadphase Box3 cho các thực thể raycast lưới dày (poodle, couple, dogBed, cat) để pointermove không quét thừa
+const poodleBroadBox = poodleFocusRoot ? computeMeshOnlyBox3(poodleFocusRoot).expandByScalar(0.08) : null;
+const coupleBroadBox = coupleFocusRoots.length ? computeMeshOnlyBox3(coupleFocusRoots).expandByScalar(0.10) : null;
+const dogBedBroadBox = dogBedFocusRoot ? computeMeshOnlyBox3(dogBedFocusRoot).expandByScalar(0.08) : null;
+const catBroadBox = new THREE.Box3();
+const _catBroadSize = new THREE.Vector3(0.75, 0.75, 0.75);
+if (catFocusRoot) {
+  catFocusRoot.getWorldPosition(_catPosNow);
+  catBroadBox.setFromCenterAndSize(_catPosNow, _catBroadSize);
+}
+
+// Gộp an toàn các mesh tĩnh cùng vật liệu trong cabinRoom để giảm mạnh draw calls (không chạm vật thể động/raycast lưới/shader riêng)
+function mergeStaticRoomMeshes() {
+  if (!cabinRoom) return;
+  cabinRoom.updateMatrixWorld(true);
+  const invCabinMat = new THREE.Matrix4().copy(cabinRoom.matrixWorld).invert();
+  const excludedRoots = new Set([
+    safeRoot,
+    doorPivot,
+    scrollGroup,
+    floorPlantGroup,
+    poodleFocusRoot,
+    dogBedFocusRoot,
+    catFocusRoot,
+    ...coupleFocusRoots,
+    wallSwitchRefs?.ceilingPivot?.parent,
+    wallSwitchRefs?.floorPivot?.parent,
+    fireplaceSparks?.points,
+    sofaLampRefs?.bulbGlow,
+    sofaLampRefs?.floorGlow,
+    sofaLampRefs?.wallGlow,
+    ...(Array.isArray(steamMeshes) ? steamMeshes : []),
+    ...(Array.isArray(fireplaceFlames) ? fireplaceFlames.map((f) => f.mesh) : []),
+    ...(Array.isArray(wallSwitchRefs?.hitboxes) ? wallSwitchRefs.hitboxes : []),
+    ...(Array.isArray(fireplaceHitMeshes) ? fireplaceHitMeshes : []),
+    ...(Array.isArray(coatRackHitMeshes) ? coatRackHitMeshes : []),
+    bookshelfHitMesh,
+    doorHitbox,
+    safeDoorHitbox,
+    upperShelfHitbox,
+    lowerShelfHitbox
+  ].filter(Boolean));
+  const excludedMats = new Set([
+    chandelierBulbMat,
+    sofaLampRefs?.shadeMat,
+    sofaLampRefs?.bulbMat,
+    fireplaceEmberMat
+  ].filter(Boolean));
+  const isExcluded = (obj) => {
+    let cur = obj;
+    while (cur && cur !== cabinRoom) {
+      if (excludedRoots.has(cur)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+  const buckets = new Map();
+  const relMat = new THREE.Matrix4();
+  cabinRoom.traverse((obj) => {
+    if (!obj.isMesh || obj.isInstancedMesh || obj.isSkinnedMesh || obj.isSprite) return;
+    if (!isObjectHierarchyVisible(obj) || obj.userData?.isRaycastProxy) return;
+    if (isExcluded(obj)) return;
+    const mat = obj.material;
+    if (!mat || Array.isArray(mat) || mat.transparent || mat.alphaTest > 0 || mat.isShaderMaterial) return;
+    if (excludedMats.has(mat)) return;
+    const geo = obj.geometry;
+    if (!geo || !geo.attributes?.position || !geo.attributes?.normal) return;
+    if (geo.morphAttributes && Object.keys(geo.morphAttributes).length > 0) return;
+    const hasUv = Boolean(geo.attributes.uv);
+    const hasColor = Boolean(geo.attributes.color);
+    const key = `${mat.uuid}|${hasUv ? 1 : 0}|${hasColor ? 1 : 0}`;
+    if (!buckets.has(key)) buckets.set(key, { mat, hasUv, hasColor, meshes: [] });
+    buckets.get(key).meshes.push(obj);
+  });
+  for (const bucket of buckets.values()) {
+    if (bucket.meshes.length < 2) continue;
+    const geos = [];
+    let ok = true;
+    for (let i = 0; i < bucket.meshes.length; i++) {
+      const m = bucket.meshes[i];
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      for (const attrName of Object.keys(g.attributes)) {
+        if (attrName === 'position' || attrName === 'normal') continue;
+        if (attrName === 'uv' && bucket.hasUv) continue;
+        if (attrName === 'color' && bucket.hasColor) continue;
+        g.deleteAttribute(attrName);
+      }
+      relMat.multiplyMatrices(invCabinMat, m.matrixWorld);
+      g.applyMatrix4(relMat);
+      geos.push(g);
+    }
+    const merged = ok ? mergeGeometries(geos, false) : null;
+    for (let i = 0; i < geos.length; i++) geos[i].dispose();
+    if (!merged) continue;
+    const batchedMesh = new THREE.Mesh(merged, bucket.mat);
+    batchedMesh.userData.isMergedStaticBatch = true;
+    cabinRoom.add(batchedMesh);
+    for (let i = 0; i < bucket.meshes.length; i++) {
+      const orig = bucket.meshes[i];
+      if (orig.parent) orig.parent.remove(orig);
+    }
+  }
+}
+mergeStaticRoomMeshes();
+
 function isRayOccludedByTreeCore(ray, maxDist) {
   // Kiểm tra nhanh tia có xuyên qua lõi đặc của cây thông Noel tại (0, 0) trước khi tới kệ sách hay không
   const o = ray.origin;
@@ -1205,18 +1311,18 @@ function pickInteractive(event) {
   const legacyHits = focusRaycaster.intersectObjects(getLegacyInteractiveObjects(), true);
   const nearestLegacyDist = legacyHits.length ? legacyHits[0].distance : Infinity;
 
-  // 2. Kiểm tra bé Poodle (lọc bỏ THREE.Sprite như 3 chữ z Z z để không bắt nhầm khoảng không)
+  // 2. Kiểm tra bé Poodle (lọc broadphase Box3 & bỏ THREE.Sprite như 3 chữ z Z z)
   let poodleHit = null;
   let poodleSpriteHit = null;
-  if (poodleFocusRoot) {
+  if (poodleFocusRoot && (!poodleBroadBox || focusRaycaster.ray.intersectsBox(poodleBroadBox))) {
     const pHits = focusRaycaster.intersectObject(poodleFocusRoot, true);
     poodleHit = pHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
     poodleSpriteHit = pHits.find((h) => h.object && h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
   }
 
-  // 3. Kiểm tra Cặp đôi (loại trừ phần thuộc Poodle và Sprite)
+  // 3. Kiểm tra Cặp đôi (broadphase Box3, loại trừ phần thuộc Poodle và Sprite)
   let coupleHit = null;
-  if (coupleFocusRoots.length) {
+  if (coupleFocusRoots.length && (!coupleBroadBox || focusRaycaster.ray.intersectsBox(coupleBroadBox))) {
     const cHits = focusRaycaster.intersectObjects(coupleFocusRoots, true);
     coupleHit = cHits.find((h) =>
       h.object && h.object.isMesh && !h.object.isSprite &&
@@ -1225,16 +1331,16 @@ function pickInteractive(event) {
     ) || null;
   }
 
-  // 4. Kiểm tra ổ ngủ Teacup Poodle cạnh lò sưởi (lọc bỏ Sprite)
+  // 4. Kiểm tra ổ ngủ Teacup Poodle cạnh lò sưởi (broadphase Box3, lọc bỏ Sprite)
   let dogBedHit = null;
-  if (dogBedFocusRoot) {
+  if (dogBedFocusRoot && (!dogBedBroadBox || focusRaycaster.ray.intersectsBox(dogBedBroadBox))) {
     const bHits = focusRaycaster.intersectObject(dogBedFocusRoot, true);
     dogBedHit = bHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
   }
 
-  // 5. Kiểm tra bé mèo Tuxedo đi dạo quanh cây thông (lọc bỏ Sprite)
+  // 5. Kiểm tra bé mèo Tuxedo đi dạo quanh cây thông (broadphase Box3, lọc bỏ Sprite)
   let catHit = null;
-  if (catFocusRoot) {
+  if (catFocusRoot && focusRaycaster.ray.intersectsBox(catBroadBox)) {
     const kHits = focusRaycaster.intersectObject(catFocusRoot, true);
     catHit = kHits.find((h) => h.object && h.object.isMesh && !h.object.isSprite && isObjectHierarchyVisible(h.object)) || null;
   }
@@ -1665,12 +1771,16 @@ window.addEventListener('pointercancel', (e) => { activeFocusPointers.delete(e.p
 window.addEventListener('blur', () => { activeFocusPointers.clear(); focusPointerDown = null; });
 window.addEventListener('contextmenu', () => { activeFocusPointers.clear(); focusPointerDown = null; });
 
+let lastHoverCheckTime = 0;
 renderer.domElement.addEventListener('pointermove', (event) => {
   if (event.buttons !== 0 || activeFocusPointers.size > 0 ||
       albumFeature.isAlbumOpen() || letterFeature.isLetterOpen() ||
       safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition()) {
     return;
   }
+  const nowMs = performance.now();
+  if (nowMs - lastHoverCheckTime < 45) return;
+  lastHoverCheckTime = nowMs;
   if (renderer.domElement.style.cursor === '') {
     const res = pickInteractive(event);
     if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf' || res.kind === 'coatRack' || res.kind === 'fireplace') {
@@ -1678,22 +1788,26 @@ renderer.domElement.addEventListener('pointermove', (event) => {
     }
   }
 });
-window.addEventListener('resize', () => {
-  const pixelRatio = getRenderPixelRatio();
-  renderer.setPixelRatio(pixelRatio);
-  renderer.setSize(window.innerWidth, window.innerHeight);
 
+let resizeTimer = 0;
+let lastResizeW = window.innerWidth;
+let lastResizeH = window.innerHeight;
+let lastResizeDpr = renderer.getPixelRatio();
+function applyResize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const pixelRatio = getRenderPixelRatio();
+  if (w === lastResizeW && h === lastResizeH && pixelRatio === lastResizeDpr) return;
+  lastResizeW = w;
+  lastResizeH = h;
+  lastResizeDpr = pixelRatio;
+
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(w, h);
   composer.setPixelRatio(pixelRatio);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  const bloomWidth = Math.max(
-    1,
-    Math.floor(window.innerWidth * pixelRatio * 0.7)
-  );
-  const bloomHeight = Math.max(
-    1,
-    Math.floor(window.innerHeight * pixelRatio * 0.7)
-  );
-  bloomPass.resolution.set(bloomWidth, bloomHeight);
+  composer.setSize(w, h);
+  const bloomWidth = Math.max(1, Math.floor(w * pixelRatio * 0.55));
+  const bloomHeight = Math.max(1, Math.floor(h * pixelRatio * 0.55));
   bloomPass.setSize(bloomWidth, bloomHeight);
 
   snowMat.uniforms.uPixelRatio.value = pixelRatio;
@@ -1701,7 +1815,7 @@ window.addEventListener('resize', () => {
   bokehMat.uniforms.uPixelRatio.value = pixelRatio;
 
   if (albumFeature.isAlbumOpen()) {
-    const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+    const aspect = w / Math.max(h, 1);
     camera.fov = aspect < 1 ? 58 : 54;
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
@@ -1716,12 +1830,23 @@ window.addEventListener('resize', () => {
     updateCameraFraming(false);
   }
   albumFeature.updateAlbumBackdrop();
+}
+window.addEventListener('resize', () => {
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(applyResize, 90);
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    prevNow = performance.now() * 0.001;
+  }
 });
 
 const _zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
 
 function frame() {
   requestAnimationFrame(frame);
+  if (document.hidden) return;
 
   const now = performance.now() * 0.001;
   const dt = Math.min(now - prevNow, 0.05);
@@ -1866,6 +1991,7 @@ function frame() {
   walkingCat.getWorldPosition(_catPosPrev);
   walkingCat.update(sceneTime, dt);
   walkingCat.getWorldPosition(_catPosNow);
+  if (catFocusRoot) catBroadBox.setFromCenterAndSize(_catPosNow, _catBroadSize);
   _catDelta.subVectors(_catPosNow, _catPosPrev);
   if (currentFocus === 'cat' && !isReturningToOrigin &&
       !albumFeature.isAlbumOpen() && !safeFeature.isSafeLockFocused() && !safeFeature.hasSafeCameraTransition() &&
