@@ -13,6 +13,12 @@ import {
   easeOutCubic,
   easeOutBack
 } from './utils/math.js';
+import {
+  QUALITY_PRESETS,
+  resolvePresetDprCap,
+  detectInitialQualityTier,
+  createAdaptiveQualityMonitor
+} from './utils/quality.js?v=auto-quality-1';
 import { createProceduralEnvMap } from './scene/envMap.js';
 import { buildRoomAndDecor } from './scene/room.js?v=perf-opt-1';
 import { buildLivingRoomFurniture } from './scene/furniture.js?v=perf-opt-1';
@@ -44,15 +50,19 @@ if (greetingTextEl) {
 // =========================================================================
 const container = document.getElementById('canvas-container');
 
-function getRenderPixelRatio() {
-  const maxPixelRatio = window.innerWidth <= 600 ? 1.15 : 1.35;
-  return Math.min(window.devicePixelRatio || 1, maxPixelRatio);
-}
-
 const renderer = new THREE.WebGLRenderer({
   antialias: false,
   powerPreference: 'high-performance'
 });
+const initialQuality = detectInitialQualityTier(renderer.getContext());
+let activeQualityTier = initialQuality.tier;
+let activeQualityPreset = QUALITY_PRESETS[activeQualityTier];
+
+function getRenderPixelRatio() {
+  const maxPixelRatio = resolvePresetDprCap(activeQualityPreset, window.innerWidth);
+  return Math.min(window.devicePixelRatio || 1, maxPixelRatio);
+}
+
 renderer.setPixelRatio(getRenderPixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -867,6 +877,107 @@ function createComposer() {
 }
 
 const { composer, bloomPass } = createComposer();
+
+const totalSnowCount = snowPoints.geometry.attributes.position.count;
+const totalBokehCount = bokehPoints.geometry.attributes.position.count;
+let lastResizeW = window.innerWidth;
+let lastResizeH = window.innerHeight;
+let lastResizeDpr = renderer.getPixelRatio();
+let lastAppliedBloomMode = null;
+
+function applyQualityTier(tier, forceResize = false) {
+  if (!Object.prototype.hasOwnProperty.call(QUALITY_PRESETS, tier)) return;
+  const preset = QUALITY_PRESETS[tier];
+  const bloomModeChanged = lastAppliedBloomMode !== preset.bloomMode;
+  activeQualityTier = tier;
+  activeQualityPreset = preset;
+
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const pixelRatio = getRenderPixelRatio();
+  const needResize =
+    forceResize ||
+    bloomModeChanged ||
+    w !== lastResizeW ||
+    h !== lastResizeH ||
+    pixelRatio !== lastResizeDpr;
+
+  if (needResize) {
+    lastResizeW = w;
+    lastResizeH = h;
+    lastResizeDpr = pixelRatio;
+    lastAppliedBloomMode = preset.bloomMode;
+
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(w, h);
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(w, h);
+    // EffectComposer.setSize resets UnrealBloomPass back to full size, so override it AFTER composer.setSize.
+    bloomPass.enabled = preset.bloomMode !== 'off';
+    if (bloomPass.enabled) {
+      const bloomWidth = Math.max(1, Math.floor(w * pixelRatio * preset.bloomScale));
+      const bloomHeight = Math.max(1, Math.floor(h * pixelRatio * preset.bloomScale));
+      bloomPass.setSize(bloomWidth, bloomHeight);
+    }
+
+    snowMat.uniforms.uPixelRatio.value = pixelRatio;
+    sparkMat.uniforms.uPixelRatio.value = pixelRatio;
+    bokehMat.uniforms.uPixelRatio.value = pixelRatio;
+  }
+
+  // Keep sparkGeo intact (comet trail uses ring-buffer indices tied to tree growth & Replay Tree).
+  const snowDrawCount = Math.max(1, Math.round(totalSnowCount * preset.particleRatio));
+  snowPoints.geometry.setDrawRange(0, snowDrawCount);
+
+  const bokehVisible = Boolean(preset.enableExtraGlowPlanes);
+  bokehPoints.visible = bokehVisible;
+  if (bokehVisible) {
+    const bokehDrawCount = Math.max(1, Math.round(totalBokehCount * preset.particleRatio));
+    bokehPoints.geometry.setDrawRange(0, bokehDrawCount);
+  }
+}
+
+const qualityMonitor = createAdaptiveQualityMonitor({
+  initialTier: activeQualityTier,
+  locked: initialQuality.forced,
+  onTierChange: (nextTier) => {
+    applyQualityTier(nextTier, true);
+  }
+});
+
+applyQualityTier(activeQualityTier, true);
+
+window.__qualityDebug = {
+  getTier: () => activeQualityTier,
+  setTier: (tier) => qualityMonitor.setTier(tier),
+  getStats: () => ({
+    tier: activeQualityTier,
+    locked: qualityMonitor.isLocked(),
+    initialReason: initialQuality.reason,
+    pixelRatio: renderer.getPixelRatio(),
+    bloomMode: activeQualityPreset.bloomMode,
+    bloomEnabled: bloomPass.enabled,
+    canvasSize: {
+      width: renderer.domElement.width,
+      height: renderer.domElement.height
+    },
+    bloomTargetSize: !bloomPass.enabled
+      ? null
+      : {
+          width: bloomPass.renderTargetsHorizontal[0].width,
+          height: bloomPass.renderTargetsHorizontal[0].height
+        },
+    avgFps: qualityMonitor.getAvgFps(),
+    snowDrawCount: snowPoints.geometry.drawRange.count,
+    totalSnowCount,
+    bokehVisible: bokehPoints.visible,
+    bokehDrawCount: bokehPoints.visible ? bokehPoints.geometry.drawRange.count : 0,
+    totalBokehCount,
+    renderCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles
+  }),
+  monitor: qualityMonitor
+};
 
 // =========================================================================
 // 7. Logic Vòng lặp Hoạt ảnh & Điều khiển Replay (Click nút hoặc phím R)
@@ -1790,29 +1901,14 @@ renderer.domElement.addEventListener('pointermove', (event) => {
 });
 
 let resizeTimer = 0;
-let lastResizeW = window.innerWidth;
-let lastResizeH = window.innerHeight;
-let lastResizeDpr = renderer.getPixelRatio();
 function applyResize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const pixelRatio = getRenderPixelRatio();
   if (w === lastResizeW && h === lastResizeH && pixelRatio === lastResizeDpr) return;
-  lastResizeW = w;
-  lastResizeH = h;
-  lastResizeDpr = pixelRatio;
 
-  renderer.setPixelRatio(pixelRatio);
-  renderer.setSize(w, h);
-  composer.setPixelRatio(pixelRatio);
-  composer.setSize(w, h);
-  const bloomWidth = Math.max(1, Math.floor(w * pixelRatio * 0.55));
-  const bloomHeight = Math.max(1, Math.floor(h * pixelRatio * 0.55));
-  bloomPass.setSize(bloomWidth, bloomHeight);
-
-  snowMat.uniforms.uPixelRatio.value = pixelRatio;
-  sparkMat.uniforms.uPixelRatio.value = pixelRatio;
-  bokehMat.uniforms.uPixelRatio.value = pixelRatio;
+  applyQualityTier(activeQualityTier, true);
+  qualityMonitor.resetSampleWindow();
 
   if (albumFeature.isAlbumOpen()) {
     const aspect = w / Math.max(h, 1);
@@ -1838,7 +1934,9 @@ window.addEventListener('resize', () => {
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
-    prevNow = performance.now() * 0.001;
+    const nowMs = performance.now();
+    prevNow = nowMs * 0.001;
+    qualityMonitor.resetSampleWindow(nowMs);
   }
 });
 
@@ -1848,9 +1946,12 @@ function frame() {
   requestAnimationFrame(frame);
   if (document.hidden) return;
 
-  const now = performance.now() * 0.001;
-  const dt = Math.min(now - prevNow, 0.05);
+  const nowMs = performance.now();
+  const now = nowMs * 0.001;
+  const rawDt = now - prevNow;
+  const dt = Math.min(rawDt, 0.05);
   prevNow = now;
+  qualityMonitor.recordFrame(rawDt, nowMs);
 
   const time = Math.max(now - animStartTime, 0);
   const sceneTime = Math.max(now - sceneStartTime, 0);
@@ -1983,7 +2084,7 @@ function frame() {
   updateCometTrail(time, dt);
   updateSnow(sceneTime);
   if (doorSnowUniforms) doorSnowUniforms.uTime.value = sceneTime;
-  updateBokeh(sceneTime, time);
+  if (bokehPoints.visible) updateBokeh(sceneTime, time);
   updateGreetingOverlay(time);
   updateCabinAccents(sceneTime);
 
