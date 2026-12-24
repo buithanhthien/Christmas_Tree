@@ -748,25 +748,39 @@ export function createSafeAndDoorFeature(ctx) {
     }
   });
 
+  let lastSafeHoverMs = 0;
+  function setCanvasCursor(value) {
+    if (renderer.domElement.style.cursor !== value) {
+      renderer.domElement.style.cursor = value;
+    }
+  }
+
   renderer.domElement.addEventListener('pointermove', (event) => {
     if (safeRingDrag) {
       applySafeRingDrag(event);
-      renderer.domElement.style.cursor = 'ew-resize';
+      setCanvasCursor('ew-resize');
       return;
     }
+    if (ctx.isOrbitDragging?.() || event.buttons !== 0) {
+      setCanvasCursor('');
+      return;
+    }
+    const nowMs = performance.now();
+    if (nowMs - lastSafeHoverMs < 45) return;
+    lastSafeHoverMs = nowMs;
     if (safeLockFocused) {
       if (ctx.letter.isLetterOpen() || ctx.album.isAlbumOpen() || safeCameraTransition || safeState.unlockTransition) {
-        renderer.domElement.style.cursor = '';
+        setCanvasCursor('');
         return;
       }
       setSafeRay(event);
       const overRing = safeRaycaster.intersectObjects(safeRingHitboxes, false).length > 0;
-      renderer.domElement.style.cursor = overRing ? 'ew-resize' : '';
+      setCanvasCursor(overRing ? 'ew-resize' : '');
       return;
     }
     if (ctx.letter.isLetterOpen() || ctx.album.isAlbumOpen() || albumPointerDown ||
-        doorPointerDown || safePointerDown || switchPointerDown || event.buttons !== 0) {
-      renderer.domElement.style.cursor = '';
+        doorPointerDown || safePointerDown || switchPointerDown) {
+      setCanvasCursor('');
       return;
     }
     setAlbumRay(event);
@@ -779,7 +793,7 @@ export function createSafeAndDoorFeature(ctx) {
       albumRaycaster.intersectObject(ctx.album.getAlbumClosedHitbox(), false).length > 0;
     const overDoor = doorHitbox && doorRaycaster.intersectObject(doorHitbox, false).length > 0;
     const overSwitch = wallSwitchRefs && switchRaycaster.intersectObjects(wallSwitchRefs.hitboxes, false).length > 0;
-    renderer.domElement.style.cursor = overSafe || overAlbum || overDoor || overSwitch ? 'pointer' : '';
+    setCanvasCursor(overSafe || overAlbum || overDoor || overSwitch ? 'pointer' : '');
   });
 
   window.addEventListener('keydown', (event) => {

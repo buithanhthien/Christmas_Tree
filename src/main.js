@@ -22,7 +22,7 @@ import { buildRearSeatingAndTeaTable } from './scene/seatingAndCouple.js?v=perf-
 import { createDogBed } from './scene/dogBed.js?v=perf-lite-1';
 import { createWalkingCat } from './scene/cat.js?v=perf-lite-1';
 import { buildGiftBoxesAndRug } from './scene/gifts.js?v=perf-opt-1';
-import { buildChristmasTree } from './scene/tree.js?v=perf-lite-1';
+import { buildChristmasTree } from './scene/tree.js?v=smooth-orbit-1';
 import { buildAtmosphere } from './scene/atmosphere.js?v=snow-3d-1';
 import { createVaultCrypto } from './features/vaultCrypto.js?v=safe-open-1';
 import { createAlbumFeature } from './features/album.js?v=safe-open-1';
@@ -31,7 +31,7 @@ import {
   SAFE_RING_REPEAT,
   getSafeRingOffset,
   createSafeAndDoorFeature
-} from './features/safeAndDoor.js?v=snow-3d-1';
+} from './features/safeAndDoor.js?v=smooth-orbit-1';
 import { createMusicController } from './audio/music.js?v=fire-only-1';
 
 // Cập nhật nội dung chữ chúc mừng từ CONFIG
@@ -193,6 +193,7 @@ function updateCameraFraming(resetPosition = false) {
   camera.updateProjectionMatrix();
   syncSafeOrbitPolarLimit();
   controls.update();
+  clampCameraInRoom();
 }
 updateCameraFraming(true);
 
@@ -209,6 +210,8 @@ let pendingReturnOrigin = null; // Giữ tạm originView qua pointerdown 'start
 let pendingFrontOrbit = null;   // { focusId, camPos, target, dist, halfSpanRad, minPolar, maxPolar } — chỉ áp giới hạn xoay SAU KHI bay tới nơi
 let focusPointerDown = null;
 let isUserDraggingControls = false;
+const activeFocusPointers = new Map();
+ctx.isOrbitDragging = () => isUserDraggingControls || activeFocusPointers.size > 0;
 const _catTmpFwd = new THREE.Vector3();
 const _driftAnchorDir = new THREE.Vector3();
 const _driftCurDir = new THREE.Vector3();
@@ -288,12 +291,6 @@ controls.addEventListener('end', () => {
   isUserDraggingControls = false;
 });
 renderer.domElement.addEventListener('wheel', () => cancelFocusTransition(true), { passive: true });
-controls.addEventListener('change', () => {
-  if (ctx.album?.isAlbumOpen() || ctx.safe?.isSafeLockFocused() || ctx.safe?.hasSafeCameraTransition() || focusTransition) return;
-  syncSafeOrbitPolarLimit();
-  clampCameraInRoom();
-  checkFocusDrift();
-});
 const metallicEnvMap = createProceduralEnvMap(ctx);
 ctx.metallicEnvMap = metallicEnvMap;
 
@@ -320,7 +317,6 @@ baseWarmLight.position.set(0, 0.55, 0);
 scene.add(baseWarmLight);
 
 const cometLight = new THREE.PointLight('#ffc458', 0, 2.8, 2.0);
-cometLight.visible = false;
 scene.add(cometLight);
 
 const starPointLight = new THREE.PointLight('#ffd060', 0, 2.6, 2.0);
@@ -557,6 +553,9 @@ const {
   sparkMat,
   sparkLifeArr,
   updateCometTrail,
+  resetCometTrail,
+  cometRibbonMesh,
+  cometHeadSprite,
   star
 } = buildChristmasTree(ctx);
 
@@ -795,25 +794,27 @@ function updateCabinAccents(time) {
       }
     }
   }
-  if (scrollGlow) {
-    const breath = 0.5 + 0.5 * Math.sin(time * 3.0);
-    scrollGlow.material.opacity = 0.12 + breath * 0.08;
-    const glowScale = 0.94 + breath * 0.12;
-    scrollGlow.scale.set(glowScale, glowScale, 1);
-  }
-  if (scrollMaterial) {
-    scrollMaterial.emissiveIntensity = 0.012 + 0.012 * (0.5 + 0.5 * Math.sin(time * 3.0));
-  }
-  if (scrollSparkles) {
-    const positions = scrollSparkles.geometry.attributes.position.array;
-    for (let i = 0; i < scrollSparkleBase.length; i++) {
-      const base = scrollSparkleBase[i];
-      positions[i * 3] = base.x + Math.sin(time * 1.3 + base.phase) * 0.07;
-      positions[i * 3 + 1] = base.y + Math.sin(time * 2.2 + base.phase) * 0.10;
-      positions[i * 3 + 2] = base.z + Math.cos(time * 1.1 + base.phase) * 0.06;
+  if (safeState.doorOpen || safeState.doorTransition) {
+    if (scrollGlow) {
+      const breath = 0.5 + 0.5 * Math.sin(time * 3.0);
+      scrollGlow.material.opacity = 0.12 + breath * 0.08;
+      const glowScale = 0.94 + breath * 0.12;
+      scrollGlow.scale.set(glowScale, glowScale, 1);
     }
-    scrollSparkles.geometry.attributes.position.needsUpdate = true;
-    scrollSparkles.material.opacity = 0.56 + 0.36 * (0.5 + 0.5 * Math.sin(time * 3.7));
+    if (scrollMaterial) {
+      scrollMaterial.emissiveIntensity = 0.012 + 0.012 * (0.5 + 0.5 * Math.sin(time * 3.0));
+    }
+    if (scrollSparkles) {
+      const positions = scrollSparkles.geometry.attributes.position.array;
+      for (let i = 0; i < scrollSparkleBase.length; i++) {
+        const base = scrollSparkleBase[i];
+        positions[i * 3] = base.x + Math.sin(time * 1.3 + base.phase) * 0.07;
+        positions[i * 3 + 1] = base.y + Math.sin(time * 2.2 + base.phase) * 0.10;
+        positions[i * 3 + 2] = base.z + Math.cos(time * 1.1 + base.phase) * 0.06;
+      }
+      scrollSparkles.geometry.attributes.position.needsUpdate = true;
+      scrollSparkles.material.opacity = 0.56 + 0.36 * (0.5 + 0.5 * Math.sin(time * 3.7));
+    }
   }
   const safeLockBusy = safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition() || !!safeState.handleTransition ||
     !!safeState.unlockTransition || !!safeState.doorTransition || safeState.doorOpen;
@@ -883,7 +884,7 @@ const treeFakeGlowMat = new THREE.SpriteMaterial({
 });
 const treeFakeGlow = new THREE.Sprite(treeFakeGlowMat);
 treeFakeGlow.position.set(0, 2.45, 0);
-treeFakeGlow.scale.set(6.8, 6.2, 1);
+treeFakeGlow.scale.set(4.8, 4.6, 1);
 scene.add(treeFakeGlow);
 
 const fireplaceFakeGlowMat = new THREE.SpriteMaterial({
@@ -1096,17 +1097,15 @@ window.__qualityDebug = {
 // 7. Logic Vòng lặp Hoạt ảnh & Điều khiển Replay (Click nút hoặc phím R)
 // =========================================================================
 let animStartTime = performance.now() * 0.001;
+let treeRotAngle = 0;
 const sceneStartTime = animStartTime;
 const growthAnimationEnd = CONFIG.duration + CONFIG.starGrowDuration + 0.6;
 let prevNow = animStartTime;
 
 function resetAnimation() {
   animStartTime = performance.now() * 0.001;
-
-  for (let i = 0; i < sparkLifeArr.length; i++) {
-    sparkLifeArr[i] = 0;
-  }
-  sparkGeo.attributes.aLife.needsUpdate = true;
+  treeRotAngle = 0;
+  resetCometTrail();
 
   for (let i = 0; i < instancedBranches.length; i++) {
     instancedBranches[i].lastS = -1;
@@ -1222,7 +1221,6 @@ window.addEventListener('keydown', (e) => {
 // =========================================================================
 const focusRaycaster = new THREE.Raycaster();
 const focusPointer = new THREE.Vector2();
-const activeFocusPointers = new Map();
 
 const femaleAnimEntry = sofaCoupleAnim.find((c) => c.poodle) || null;
 const poodleFocusRoot = femaleAnimEntry?.poodle?.group || null;
@@ -2060,7 +2058,7 @@ window.addEventListener('contextmenu', () => { activeFocusPointers.clear(); focu
 
 let lastHoverCheckTime = 0;
 renderer.domElement.addEventListener('pointermove', (event) => {
-  if (event.buttons !== 0 || activeFocusPointers.size > 0 ||
+  if (isUserDraggingControls || event.buttons !== 0 || activeFocusPointers.size > 0 ||
       albumFeature.isAlbumOpen() || letterFeature.isLetterOpen() ||
       safeFeature.isSafeLockFocused() || safeFeature.hasSafeCameraTransition()) {
     return;
@@ -2071,7 +2069,9 @@ renderer.domElement.addEventListener('pointermove', (event) => {
   if (renderer.domElement.style.cursor === '') {
     const res = pickInteractive(event);
     if (res.kind === 'poodle' || res.kind === 'couple' || res.kind === 'dogBed' || res.kind === 'cat' || res.kind === 'bookshelf' || res.kind === 'coatRack' || res.kind === 'fireplace') {
-      renderer.domElement.style.cursor = 'pointer';
+      if (renderer.domElement.style.cursor !== 'pointer') {
+        renderer.domElement.style.cursor = 'pointer';
+      }
     }
   }
 });
@@ -2117,6 +2117,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const _zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+const _touchedMeshes = new Set();
 
 function frame() {
   requestAnimationFrame(frame);
@@ -2124,18 +2125,21 @@ function frame() {
 
   const nowMs = performance.now();
   const now = nowMs * 0.001;
-  const rawDt = now - prevNow;
+  const rawDt = Math.max(0, now - prevNow);
   const dt = Math.min(rawDt, 0.05);
   prevNow = now;
   qualityMonitor.recordFrame(rawDt, nowMs);
 
   const time = Math.max(now - animStartTime, 0);
   const sceneTime = Math.max(now - sceneStartTime, 0);
-  const angle = time * CONFIG.rotationSpeed;
+  treeRotAngle += dt * CONFIG.rotationSpeed;
+  const angle = treeRotAngle;
 
   // 1. Toàn bộ cây xoay tròn mượt quanh trục Y (GIỮ NGUYÊN)
   tree.rotation.y = angle;
-  tree.updateMatrixWorld();
+  if (time <= growthAnimationEnd) {
+    tree.updateMatrixWorld();
+  }
 
   // 2. Truyền biến thời gian cho các ShaderMaterial (dây đèn, cực quang, mặt kính, mặt sàn)
   lightBulbMat.uniforms.clock.value = time;
@@ -2152,7 +2156,8 @@ function frame() {
 
   // 3. Mọc tuần tự các cụm cành thông (GIỮ NGUYÊN)
   if (time <= growthAnimationEnd) {
-    const touchedMeshes = new Set();
+    _touchedMeshes.clear();
+    const touchedMeshes = _touchedMeshes;
     for (let i = 0; i < instancedBranches.length; i++) {
       const item = instancedBranches[i];
       const age = Math.max(time - item.delay, 0);
@@ -2300,6 +2305,7 @@ function frame() {
       syncSafeOrbitPolarLimit();
       controls.update();
       clampCameraInRoom();
+      checkFocusDrift();
     }
   } else if (focusTransition) {
     resetFocusState();
@@ -2314,5 +2320,27 @@ function frame() {
     renderer.render(scene, camera);
   }
 }
+
+// Pre-compile all visible scene shaders once before frame 1 to avoid mid-orbit / Replay stalls
+const _compileRestore = [];
+function _markCompileVisible(obj) {
+  if (!obj) return;
+  _compileRestore.push([obj, obj.visible]);
+  obj.visible = true;
+}
+try {
+  _markCompileVisible(cometRibbonMesh);
+  _markCompileVisible(cometHeadSprite);
+  _markCompileVisible(star);
+  for (let i = 0; i < animatedItems.length; i++) _markCompileVisible(animatedItems[i].obj);
+  for (let i = 0; i < giftBoxesAnimated.length; i++) _markCompileVisible(giftBoxesAnimated[i].obj);
+  renderer.compile(scene, camera);
+} finally {
+  for (let i = 0; i < _compileRestore.length; i++) {
+    _compileRestore[i][0].visible = _compileRestore[i][1];
+  }
+}
+prevNow = performance.now() * 0.001;
+animStartTime = prevNow;
 
 requestAnimationFrame(frame);

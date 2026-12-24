@@ -821,8 +821,25 @@ export function buildChristmasTree(ctx) {
   const _cCamLocal = new THREE.Vector3();
   const _cView = new THREE.Vector3();
   const _cWorldHead = new THREE.Vector3();
+  let cometFinished = false;
+
+  function resetCometTrail() {
+    cometFinished = false;
+    cometRibbonMesh.visible = false;
+    cometHeadSprite.visible = false;
+    cometLight.visible = true;
+    cometLight.intensity = 0;
+    foliageLightUniforms.uSpiralProgress.value = 0;
+    foliageLightUniforms.uCometGlow.value = 0;
+    groundUniforms.uCometStrength.value = 0;
+    sparkLifeArr.fill(0);
+    sparkGeo.attributes.aLife.needsUpdate = true;
+    spiralWireMesh.geometry.setDrawRange(0, 0);
+  }
 
   function updateCometTrail(time, dt) {
+    if (cometFinished) return;
+
     const sweepSpan = CONFIG.duration - CONFIG.introPause - 0.24;
     const activeTime = time - CONFIG.introPause;
     const headT = clamp(activeTime / sweepSpan, 0, 1);
@@ -832,9 +849,10 @@ export function buildChristmasTree(ctx) {
     const visibility = fadeIn * fadeOut;
 
     const wireU = activeTime <= 0 ? 0 : mapTToArcU(headT);
+    const clampedWireU = clamp(wireU, 0, 1);
     spiralWireMesh.geometry.setDrawRange(
       0,
-      Math.floor(clamp(wireU, 0, 1) * (wireTotalIndices / 3)) * 3
+      Math.floor(clampedWireU * (wireTotalIndices / 3)) * 3
     );
 
     foliageLightUniforms.uSpiralProgress.value = activeTime <= 0 ? 0 : headT;
@@ -844,12 +862,10 @@ export function buildChristmasTree(ctx) {
       cometRibbonMesh.visible = false;
       cometHeadSprite.visible = false;
       cometLight.intensity = 0;
-      cometLight.visible = false;
       groundUniforms.uCometStrength.value = 0;
     } else {
       cometRibbonMesh.visible = true;
       cometHeadSprite.visible = true;
-      cometLight.visible = true;
       cometRibbonMat.uniforms.uOpacity.value = visibility;
       cometHeadSprite.material.uniforms.uIntensity.value = visibility;
 
@@ -931,6 +947,15 @@ export function buildChristmasTree(ctx) {
     if (anyAlive || visibility > 0) {
       sparkGeo.attributes.position.needsUpdate = true;
       sparkGeo.attributes.aLife.needsUpdate = true;
+    }
+    if (headT >= 1 && clampedWireU >= 1 && visibility <= 0.002 && !anyAlive) {
+      cometRibbonMesh.visible = false;
+      cometHeadSprite.visible = false;
+      cometLight.intensity = 0;
+      foliageLightUniforms.uCometGlow.value = 0;
+      groundUniforms.uCometStrength.value = 0;
+      spiralWireMesh.geometry.setDrawRange(0, Math.floor(wireTotalIndices / 3) * 3);
+      cometFinished = true;
     }
   }
 
@@ -1206,6 +1231,9 @@ export function buildChristmasTree(ctx) {
     sparkMat,
     sparkLifeArr,
     updateCometTrail,
+    resetCometTrail,
+    cometRibbonMesh,
+    cometHeadSprite,
     star
   };
 }
