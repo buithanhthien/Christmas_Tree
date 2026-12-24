@@ -430,7 +430,6 @@ export function createSafeAndDoorFeature(ctx) {
       toAngle: doorTargetAngle,
       opening: doorOpen
     };
-    if (doorOpen && doorSnowPoints) doorSnowPoints.visible = true;
     void playDoorSound(doorOpen);
   }
 
@@ -447,7 +446,6 @@ export function createSafeAndDoorFeature(ctx) {
     if (raw >= 1) {
       doorAngle = transition.toAngle;
       doorPivot.rotation.y = doorAngle;
-      if (!doorOpen && doorSnowPoints) doorSnowPoints.visible = false;
       doorTransition = null;
     }
   }

@@ -17,13 +17,13 @@ import {
 } from './utils/quality.js?v=perf-lite-1';
 import { createProceduralEnvMap } from './scene/envMap.js';
 import { buildRoomAndDecor } from './scene/room.js?v=perf-lite-1';
-import { buildLivingRoomFurniture } from './scene/furniture.js?v=perf-lite-1';
+import { buildLivingRoomFurniture } from './scene/furniture.js?v=snow-3d-1';
 import { buildRearSeatingAndTeaTable } from './scene/seatingAndCouple.js?v=perf-lite-1';
 import { createDogBed } from './scene/dogBed.js?v=perf-lite-1';
 import { createWalkingCat } from './scene/cat.js?v=perf-lite-1';
 import { buildGiftBoxesAndRug } from './scene/gifts.js?v=perf-opt-1';
 import { buildChristmasTree } from './scene/tree.js?v=perf-lite-1';
-import { buildAtmosphere } from './scene/atmosphere.js';
+import { buildAtmosphere } from './scene/atmosphere.js?v=snow-3d-1';
 import { createVaultCrypto } from './features/vaultCrypto.js?v=safe-open-1';
 import { createAlbumFeature } from './features/album.js?v=safe-open-1';
 import { createLetterFeature } from './features/letter.js?v=safe-open-1';
@@ -31,7 +31,7 @@ import {
   SAFE_RING_REPEAT,
   getSafeRingOffset,
   createSafeAndDoorFeature
-} from './features/safeAndDoor.js?v=safe-open-1';
+} from './features/safeAndDoor.js?v=snow-3d-1';
 import { createMusicController } from './audio/music.js?v=ambience-2';
 
 // Cập nhật nội dung chữ chúc mừng từ CONFIG
@@ -564,6 +564,7 @@ const {
   snowPoints,
   snowMat,
   updateSnow,
+  snowInfo,
   bokehPoints,
   bokehMat,
   updateBokeh
@@ -1016,6 +1017,52 @@ const qualityMonitor = createAdaptiveQualityMonitor({
 });
 
 applyQualityTier(activeQualityTier, true);
+
+window.__snowDebug = {
+  getInfo: () => {
+    const drawCount = snowPoints.geometry.drawRange.count;
+    const slice = snowInfo.zoneOrder.slice(0, drawCount);
+    const drawnByZone = { window: 0, doorMain: 0, doorRim: 0 };
+    for (let i = 0; i < slice.length; i++) drawnByZone[slice[i]] += 1;
+    return {
+      totalCount: snowInfo.totalCount,
+      drawCount,
+      drawnByZone,
+      windDir: snowInfo.windDir,
+      windTiltDeg: snowInfo.windTiltDeg,
+      dotWindow: snowInfo.dotWindow,
+      dotDoor: snowInfo.dotDoor,
+      uTime: Number(snowMat.uniforms.uTime.value.toFixed(3)),
+      uPixelRatio: snowMat.uniforms.uPixelRatio.value
+    };
+  },
+  getBoundsCheck: () => {
+    const pos = snowPoints.geometry.attributes.position.array;
+    const bMin = snowPoints.geometry.attributes.aBoxMin.array;
+    const bSize = snowPoints.geometry.attributes.aBoxSize.array;
+    const wDir = snowMat.uniforms.uWindDir.value;
+    const wTan = snowMat.uniforms.uWindTan.value;
+    let violations = 0;
+    const mod = (a, b) => ((a % b) + b) % b;
+    for (let t = 0; t <= 30; t += 0.5) {
+      for (let i = 0; i < snowInfo.totalCount; i++) {
+        const i3 = i * 3;
+        const spd = snowPoints.geometry.attributes.aFallSpeed.array[i];
+        const fall = spd * t;
+        const horiz = fall * wTan;
+        const wx = Math.min(Math.max(mod(pos[i3] + horiz * wDir.x, bSize[i3]), 0.01), Math.max(0.01, bSize[i3] - 0.01)) + bMin[i3];
+        const wy = Math.min(Math.max(mod(pos[i3 + 1] - fall, bSize[i3 + 1]), 0.01), Math.max(0.01, bSize[i3 + 1] - 0.01)) + bMin[i3 + 1];
+        const wz = Math.min(Math.max(mod(pos[i3 + 2] + horiz * wDir.y, bSize[i3 + 2]), 0.01), Math.max(0.01, bSize[i3 + 2] - 0.01)) + bMin[i3 + 2];
+        // Inside room interior check: X in [-9.8, 9.8], Z in [-6.8, 12.2]
+        if (wx >= -9.8 && wx <= 9.8 && wz >= -6.8 && wz <= 12.2) {
+          violations += 1;
+        }
+        if (wy < 0 || wy > 8.5) violations += 1;
+      }
+    }
+    return { violations, samplesTested: 61 * snowInfo.totalCount };
+  }
+};
 
 window.__qualityDebug = {
   getTier: () => activeQualityTier,
@@ -2236,7 +2283,6 @@ function frame() {
   // 9. Cập nhật vệt sáng dẫn đường, tuyết ngoài trời, bokeh & chữ chúc mừng
   updateCometTrail(time, dt);
   updateSnow(sceneTime);
-  if (doorSnowUniforms) doorSnowUniforms.uTime.value = sceneTime;
   if (bokehPoints.visible) updateBokeh(sceneTime, time);
   updateGreetingOverlay(time);
   updateCabinAccents(sceneTime);

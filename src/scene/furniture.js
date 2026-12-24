@@ -1529,59 +1529,9 @@ export function buildLivingRoomFurniture(ctx) {
       }
     }
 
-    const snowPositions = [];
-    const snowSpeeds = [];
-    const snowPhases = [];
-    const snowSizes = [];
-    const snowRand = createSeededRandom(7691);
-    for (let i = 0; i < 112; i++) {
-      snowPositions.push(
-        0.10 + snowRand() * 2.78,
-        0.25 + snowRand() * 3.75,
-        (snowRand() - 0.5) * 1.82
-      );
-      snowSpeeds.push(0.12 + snowRand() * 0.18);
-      snowPhases.push(snowRand() * Math.PI * 2);
-      snowSizes.push(1.5 + snowRand() * 1.5);
-    }
-    const snowGeometry = new THREE.BufferGeometry();
-    snowGeometry.setAttribute('position', new THREE.Float32BufferAttribute(snowPositions, 3));
-    snowGeometry.setAttribute('aFallSpeed', new THREE.Float32BufferAttribute(snowSpeeds, 1));
-    snowGeometry.setAttribute('aPhase', new THREE.Float32BufferAttribute(snowPhases, 1));
-    snowGeometry.setAttribute('aSize', new THREE.Float32BufferAttribute(snowSizes, 1));
-    doorSnowUniforms = { uTime: { value: 0 } };
-    const doorSnowMaterial = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: doorSnowUniforms,
-      vertexShader: /* glsl */ `
-        uniform float uTime;
-        attribute float aFallSpeed;
-        attribute float aPhase;
-        attribute float aSize;
-        varying float vAlpha;
-        void main() {
-          vec3 p = position;
-          p.y = 0.25 + mod(position.y - 0.25 + uTime * aFallSpeed, 3.75);
-          p.x += sin(uTime * 0.38 + aPhase) * 0.07;
-          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-          gl_Position = projectionMatrix * mvPosition;
-          gl_PointSize = clamp(aSize * (220.0 / max(-mvPosition.z, 1.0)), 1.0, 4.0);
-          vAlpha = 0.32 + 0.32 * sin(aPhase + uTime * 0.7);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying float vAlpha;
-        void main() {
-          float radius = length(gl_PointCoord - 0.5);
-          float alpha = (1.0 - smoothstep(0.18, 0.5, radius)) * vAlpha;
-          gl_FragColor = vec4(vec3(0.40, 0.57, 0.68), alpha);
-        }
-      `
-    });
-    doorSnowPoints = new THREE.Points(snowGeometry, doorSnowMaterial);
-    doorSnowPoints.visible = false;
-    outdoorGroup.add(doorSnowPoints);
+    // Tuyết ngoài cửa chính đã được gộp vào hệ tuyết 3D GPU dùng chung trong atmosphere.js (1 draw call)
+    doorSnowPoints = null;
+    doorSnowUniforms = null;
 
     const blueGlowCanvas = document.createElement('canvas');
     blueGlowCanvas.width = 128;

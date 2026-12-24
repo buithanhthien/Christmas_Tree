@@ -6,213 +6,231 @@ export function buildAtmosphere(ctx) {
   const { renderer, scene } = ctx;
 
   // =========================================================================
-  // 4A. Tuyết rơi chậm ngoài cửa sổ kính & Bụi sáng ấm cực nhẹ trong phòng
+  // 4A. Hệ tuyết 3D GPU dùng chung cho cả Cửa sổ vòm & Cửa chính (1 draw call)
+  //     Gộp 3 vùng ngoài trời + trộn xen kẽ deterministic cho quality.js drawRange
   // =========================================================================
-  const totalSnowCount = CONFIG.outdoorSnowCount + CONFIG.snowCount;
-  const snowGeo = new THREE.BufferGeometry();
-  const snowPositions = new Float32Array(totalSnowCount * 3);
-  const snowSizes = new Float32Array(totalSnowCount);
-  const snowOpacities = new Float32Array(totalSnowCount);
-  const snowTints = new Float32Array(totalSnowCount);
-  const snowMeta = [];
+  const nWindow = new THREE.Vector3(0, 0, -1); // từ trong phòng chỉ ra ngoài cửa sổ
+  const nDoor = new THREE.Vector3(1, 0, 0);    // từ trong phòng chỉ ra ngoài cửa chính
+  const windRaw = new THREE.Vector3()
+    .addScaledVector(nWindow, 0.42)
+    .addScaledVector(nDoor, 0.91)
+    .normalize();
+  const WIND_TILT_DEG = 12.5;
+  const WIND_TAN = Math.tan(THREE.MathUtils.degToRad(WIND_TILT_DEG));
 
-  const OUTDOOR_SNOW_BOX = {
-    halfW: 3.6,
-    minY: 0.5,
-    maxY: 8.2,
-    minZ: CONFIG.livingRoom.frontWallZ - 1.5,
-    maxZ: CONFIG.livingRoom.frontWallZ - 0.15
-  };
-  const INDOOR_DUST_BOUNDS = {
-    minX: -9.4,
-    maxX: 9.4,
-    minY: 0.1,
-    maxY: 7.5,
-    minZ: -6.4,
-    maxZ: 11.8
-  };
+  const SNOW_ZONES = [
+    {
+      name: 'window',
+      count: 170,
+      boxMin: [-3.65, 0.55, -8.22],
+      boxSize: [7.30, 7.60, 1.32],
+      sizeRange: [3.2, 8.2],
+      speedRange: [0.34, 0.62],
+      alphaRange: [0.42, 0.88],
+      swayMax: 0.042,
+      tintRange: [0.15, 0.68]
+    },
+    {
+      name: 'doorMain',
+      count: 114,
+      boxMin: [10.02, 0.14, 2.66],
+      boxSize: [2.74, 4.06, 3.48],
+      sizeRange: [2.8, 6.8],
+      speedRange: [0.30, 0.56],
+      alphaRange: [0.38, 0.82],
+      swayMax: 0.036,
+      tintRange: [0.10, 0.55]
+    },
+    {
+      name: 'doorRim',
+      count: 16,
+      boxMin: [9.89, 0.20, 3.60],
+      boxSize: [0.14, 3.05, 1.60],
+      sizeRange: [2.2, 4.8],
+      speedRange: [0.28, 0.50],
+      alphaRange: [0.22, 0.50],
+      swayMax: 0.010,
+      tintRange: [0.15, 0.52]
+    }
+  ];
 
-  {
-    const rand = createSeededRandom(9999);
-    for (let i = 0; i < totalSnowCount; i++) {
-      const isOutdoor = i < CONFIG.outdoorSnowCount;
-
-      if (isOutdoor) {
-        // Lớp tuyết rơi chậm bên ngoài mặt kính cửa sổ
-        snowPositions[i * 3 + 0] = (rand() - 0.5) * 2 * OUTDOOR_SNOW_BOX.halfW;
-        snowPositions[i * 3 + 1] = OUTDOOR_SNOW_BOX.minY + rand() * (OUTDOOR_SNOW_BOX.maxY - OUTDOOR_SNOW_BOX.minY);
-        snowPositions[i * 3 + 2] = OUTDOOR_SNOW_BOX.minZ + rand() * (OUTDOOR_SNOW_BOX.maxZ - OUTDOOR_SNOW_BOX.minZ);
-
-        const sizeRoll = Math.pow(rand(), 1.6);
-        snowSizes[i] = 3.2 + sizeRoll * 6.8;
-        snowOpacities[i] = 0.38 + rand() * 0.52;
-        snowTints[i] = 0.10 + rand() * 0.30; // Tông trắng lạnh / xanh băng ngoài trời
-
-        snowMeta.push({
-          isOutdoor: true,
-          fallSpeed: 0.22 + rand() * 0.34,
-          swayAmp: 0.14 + rand() * 0.22,
-          swayFreq: 0.55 + rand() * 0.75,
-          phase: rand() * TWO_PI,
-          driftX: (rand() - 0.5) * 0.08,
-          driftZ: 0,
-          seed: rand() * 1000
-        });
-      } else {
-        // Hạt bụi sáng / tuyết mờ cực nhẹ lơ lửng hợp lý trong không gian phòng ấm
-        snowPositions[i * 3 + 0] = INDOOR_DUST_BOUNDS.minX
-          + rand() * (INDOOR_DUST_BOUNDS.maxX - INDOOR_DUST_BOUNDS.minX);
-        snowPositions[i * 3 + 1] = INDOOR_DUST_BOUNDS.minY + rand() * (INDOOR_DUST_BOUNDS.maxY - INDOOR_DUST_BOUNDS.minY);
-        snowPositions[i * 3 + 2] = INDOOR_DUST_BOUNDS.minZ
-          + rand() * (INDOOR_DUST_BOUNDS.maxZ - INDOOR_DUST_BOUNDS.minZ);
-
-        snowSizes[i] = 1.6 + Math.pow(rand(), 2.2) * 3.4;
-        snowOpacities[i] = 0.07 + rand() * 0.18;
-        snowTints[i] = 0.75 + rand() * 0.25; // Tông kem ấm dịu
-
-        snowMeta.push({
-          isOutdoor: false,
-          fallSpeed: 0.06 + rand() * 0.12,
-          swayAmp: 0.10 + rand() * 0.18,
-          swayFreq: 0.45 + rand() * 0.65,
-          phase: rand() * TWO_PI,
-          driftX: (rand() - 0.5) * 0.05,
-          driftZ: (rand() - 0.5) * 0.05,
-          seed: rand() * 1000
-        });
-      }
+  const records = [];
+  const rand = createSeededRandom(202612);
+  for (let zIdx = 0; zIdx < SNOW_ZONES.length; zIdx++) {
+    const z = SNOW_ZONES[zIdx];
+    for (let i = 0; i < z.count; i++) {
+      const sizeRoll = Math.pow(rand(), 1.45);
+      const sx = rand() * z.boxSize[0];
+      const sy = rand() * z.boxSize[1];
+      const sz = rand() * z.boxSize[2];
+      records.push({
+        zone: z.name,
+        boxMin: z.boxMin,
+        boxSize: z.boxSize,
+        seedPos: [sx, sy, sz],
+        fallSpeed: z.speedRange[0] + rand() * (z.speedRange[1] - z.speedRange[0]),
+        size: z.sizeRange[0] + sizeRoll * (z.sizeRange[1] - z.sizeRange[0]),
+        opacity: z.alphaRange[0] + rand() * (z.alphaRange[1] - z.alphaRange[0]),
+        phase: rand() * TWO_PI,
+        sway: z.swayMax * (0.45 + 0.55 * rand()),
+        tint: z.tintRange[0] + rand() * (z.tintRange[1] - z.tintRange[0])
+      });
     }
   }
 
-  const snowFallSpeed = new Float32Array(totalSnowCount);
-  const snowSway = new Float32Array(totalSnowCount);
-  const snowSwayFreq = new Float32Array(totalSnowCount);
-  const snowPhase = new Float32Array(totalSnowCount);
-  const snowDrift = new Float32Array(totalSnowCount * 2);
-  const snowIsOutdoor = new Float32Array(totalSnowCount);
-  const snowSeed = new Float32Array(totalSnowCount);
-  for (let i = 0; i < totalSnowCount; i++) {
-    const meta = snowMeta[i];
-    snowFallSpeed[i] = meta.fallSpeed;
-    snowSway[i] = meta.swayAmp;
-    snowSwayFreq[i] = meta.swayFreq;
-    snowPhase[i] = meta.phase;
-    snowDrift[i * 2] = meta.driftX;
-    snowDrift[i * 2 + 1] = meta.driftZ;
-    snowIsOutdoor[i] = meta.isOutdoor ? 1 : 0;
-    snowSeed[i] = meta.seed;
+  // Deterministic Fisher-Yates shuffle để drawRange của quality.js giữ mật độ đều cả 2 cửa
+  for (let i = records.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = records[i];
+    records[i] = records[j];
+    records[j] = tmp;
   }
-  snowMeta.length = 0;
 
+  const totalSnowCount = records.length;
+  const snowPositions = new Float32Array(totalSnowCount * 3);
+  const snowBoxMin = new Float32Array(totalSnowCount * 3);
+  const snowBoxSize = new Float32Array(totalSnowCount * 3);
+  const snowFallSpeed = new Float32Array(totalSnowCount);
+  const snowSize = new Float32Array(totalSnowCount);
+  const snowOpacity = new Float32Array(totalSnowCount);
+  const snowPhase = new Float32Array(totalSnowCount);
+  const snowSway = new Float32Array(totalSnowCount);
+  const snowTint = new Float32Array(totalSnowCount);
+
+  for (let i = 0; i < totalSnowCount; i++) {
+    const r = records[i];
+    const i3 = i * 3;
+    snowPositions[i3 + 0] = r.seedPos[0];
+    snowPositions[i3 + 1] = r.seedPos[1];
+    snowPositions[i3 + 2] = r.seedPos[2];
+    snowBoxMin[i3 + 0] = r.boxMin[0];
+    snowBoxMin[i3 + 1] = r.boxMin[1];
+    snowBoxMin[i3 + 2] = r.boxMin[2];
+    snowBoxSize[i3 + 0] = r.boxSize[0];
+    snowBoxSize[i3 + 1] = r.boxSize[1];
+    snowBoxSize[i3 + 2] = r.boxSize[2];
+    snowFallSpeed[i] = r.fallSpeed;
+    snowSize[i] = r.size;
+    snowOpacity[i] = r.opacity;
+    snowPhase[i] = r.phase;
+    snowSway[i] = r.sway;
+    snowTint[i] = r.tint;
+  }
+
+  const snowGeo = new THREE.BufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
-  snowGeo.setAttribute('aSize', new THREE.BufferAttribute(snowSizes, 1));
-  snowGeo.setAttribute('aOpacity', new THREE.BufferAttribute(snowOpacities, 1));
-  snowGeo.setAttribute('aTint', new THREE.BufferAttribute(snowTints, 1));
+  snowGeo.setAttribute('aBoxMin', new THREE.BufferAttribute(snowBoxMin, 3));
+  snowGeo.setAttribute('aBoxSize', new THREE.BufferAttribute(snowBoxSize, 3));
   snowGeo.setAttribute('aFallSpeed', new THREE.BufferAttribute(snowFallSpeed, 1));
-  snowGeo.setAttribute('aSway', new THREE.BufferAttribute(snowSway, 1));
-  snowGeo.setAttribute('aSwayFreq', new THREE.BufferAttribute(snowSwayFreq, 1));
+  snowGeo.setAttribute('aSize', new THREE.BufferAttribute(snowSize, 1));
+  snowGeo.setAttribute('aOpacity', new THREE.BufferAttribute(snowOpacity, 1));
   snowGeo.setAttribute('aPhase', new THREE.BufferAttribute(snowPhase, 1));
-  snowGeo.setAttribute('aDrift', new THREE.BufferAttribute(snowDrift, 2));
-  snowGeo.setAttribute('aIsOutdoor', new THREE.BufferAttribute(snowIsOutdoor, 1));
-  snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(snowSeed, 1));
+  snowGeo.setAttribute('aSway', new THREE.BufferAttribute(snowSway, 1));
+  snowGeo.setAttribute('aTint', new THREE.BufferAttribute(snowTint, 1));
+  snowGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(4.55, 4.35, -1.04), 12.2);
 
   const snowMat = new THREE.ShaderMaterial({
     transparent: true,
+    depthTest: true,
     depthWrite: false,
+    blending: THREE.NormalBlending,
     uniforms: {
       uPixelRatio: { value: renderer.getPixelRatio() },
       uTime: { value: 0 },
-      uWarmCream: { value: new THREE.Color('#fff4db') },
-      uIceBlue: { value: new THREE.Color('#c2e8f5') },
-      uOutdoorYBounds: { value: new THREE.Vector2(OUTDOOR_SNOW_BOX.minY, OUTDOOR_SNOW_BOX.maxY) },
-      uOutdoorXZBounds: { value: new THREE.Vector4(-OUTDOOR_SNOW_BOX.halfW, OUTDOOR_SNOW_BOX.halfW, OUTDOOR_SNOW_BOX.minZ, OUTDOOR_SNOW_BOX.maxZ) },
-      uIndoorXBounds: { value: new THREE.Vector2(INDOOR_DUST_BOUNDS.minX, INDOOR_DUST_BOUNDS.maxX) },
-      uIndoorYBounds: { value: new THREE.Vector2(INDOOR_DUST_BOUNDS.minY, INDOOR_DUST_BOUNDS.maxY) },
-      uIndoorZBounds: { value: new THREE.Vector2(INDOOR_DUST_BOUNDS.minZ, INDOOR_DUST_BOUNDS.maxZ) }
+      uWindDir: { value: new THREE.Vector2(windRaw.x, windRaw.z) },
+      uWindTan: { value: WIND_TAN },
+      uSnowCool: { value: new THREE.Color('#cbe7f8') },
+      uSnowWhite: { value: new THREE.Color('#f4f9ff') }
     },
     vertexShader: /* glsl */ `
+      attribute vec3 aBoxMin;
+      attribute vec3 aBoxSize;
+      attribute float aFallSpeed;
       attribute float aSize;
       attribute float aOpacity;
-      attribute float aTint;
-      attribute float aFallSpeed;
-      attribute float aSway;
-      attribute float aSwayFreq;
       attribute float aPhase;
-      attribute vec2 aDrift;
-      attribute float aIsOutdoor;
-      attribute float aSeed;
+      attribute float aSway;
+      attribute float aTint;
 
       varying float vOpacity;
       varying float vTint;
 
       uniform float uPixelRatio;
       uniform float uTime;
-      uniform vec2 uOutdoorYBounds;
-      uniform vec4 uOutdoorXZBounds;
-      uniform vec2 uIndoorXBounds;
-      uniform vec2 uIndoorYBounds;
-      uniform vec2 uIndoorZBounds;
-
-      float snowHash(float value) {
-        return fract(sin(value) * 43758.5453);
-      }
+      uniform vec2 uWindDir;
+      uniform float uWindTan;
 
       void main() {
-        vOpacity = aOpacity;
+        float fallDist = aFallSpeed * uTime;
+        float horizDist = fallDist * uWindTan;
+
+        vec3 wrapped;
+        wrapped.x = mod(position.x + horizDist * uWindDir.x, aBoxSize.x);
+        wrapped.y = mod(position.y - fallDist, aBoxSize.y);
+        wrapped.z = mod(position.z + horizDist * uWindDir.y, aBoxSize.z);
+
+        // Soft gentle flutter clamped strictly inside outdoor bounding box
+        float swayX = sin(uTime * 0.72 + aPhase) * aSway;
+        float swayZ = cos(uTime * 0.61 + aPhase * 1.3) * aSway * 0.65;
+        wrapped.x = clamp(wrapped.x + swayX, 0.01, max(0.01, aBoxSize.x - 0.01));
+        wrapped.y = clamp(wrapped.y, 0.01, max(0.01, aBoxSize.y - 0.01));
+        wrapped.z = clamp(wrapped.z + swayZ, 0.01, max(0.01, aBoxSize.z - 0.01));
+
+        // Smooth edge fade inside each outdoor volume so wraps never pop abruptly
+        vec3 uvw = wrapped / max(aBoxSize, vec3(0.001));
+        float fadeY = smoothstep(0.0, 0.08, uvw.y) * smoothstep(1.0, 0.92, uvw.y);
+        float fadeX = aBoxSize.x < 0.25 ? 1.0 : smoothstep(0.0, 0.07, uvw.x) * smoothstep(1.0, 0.93, uvw.x);
+        float fadeZ = smoothstep(0.0, 0.07, uvw.z) * smoothstep(1.0, 0.93, uvw.z);
+
+        vec3 worldPos = aBoxMin + wrapped;
+        vec4 mvPosition = modelViewMatrix * vec4(worldPos, 1.0);
+        float dist = max(-mvPosition.z, 0.8);
+
+        float depthFade = smoothstep(26.0, 6.0, dist) * smoothstep(0.6, 1.8, dist);
+        vOpacity = aOpacity * fadeX * fadeY * fadeZ * depthFade;
         vTint = aTint;
-        vec3 animatedPosition = position;
-        if (aIsOutdoor > 0.5) {
-          float spanY = max(uOutdoorYBounds.y - uOutdoorYBounds.x, 0.001);
-          float travel = uOutdoorYBounds.y - position.y + aFallSpeed * uTime;
-          float cycle = floor(travel / spanY);
-          animatedPosition.y = uOutdoorYBounds.y - mod(travel, spanY);
-          float respawnX = mix(position.x, mix(uOutdoorXZBounds.x, uOutdoorXZBounds.y, snowHash(aSeed + cycle * 17.13)), step(0.5, cycle));
-          float respawnZ = mix(position.z, mix(uOutdoorXZBounds.z, uOutdoorXZBounds.w, snowHash(aSeed + cycle * 31.71)), step(0.5, cycle));
-          animatedPosition.x = clamp(respawnX + sin(uTime * aSwayFreq + aPhase) * aSway + sin(uTime * 0.06 + aPhase) * aDrift.x, uOutdoorXZBounds.x, uOutdoorXZBounds.y);
-          animatedPosition.z = clamp(respawnZ + cos(uTime * (aSwayFreq * 0.85) + aPhase) * aSway * 0.35 + sin(uTime * 0.05 + aPhase) * aDrift.y, uOutdoorXZBounds.z, uOutdoorXZBounds.w);
-        } else {
-          float spanY = max(uIndoorYBounds.y - uIndoorYBounds.x, 0.001);
-          float travel = position.y - uIndoorYBounds.x + aFallSpeed * uTime;
-          float cycle = floor(travel / spanY);
-          animatedPosition.y = uIndoorYBounds.x + mod(travel, spanY);
-          float respawnX = mix(position.x, mix(uIndoorXBounds.x, uIndoorXBounds.y, snowHash(aSeed + cycle * 13.31)), step(0.5, cycle));
-          float respawnZ = mix(position.z, mix(uIndoorZBounds.x, uIndoorZBounds.y, snowHash(aSeed + cycle * 29.17)), step(0.5, cycle));
-          animatedPosition.x = clamp(respawnX + sin(uTime * aSwayFreq + aPhase) * aSway + sin(uTime * 0.06 + aPhase) * aDrift.x, uIndoorXBounds.x, uIndoorXBounds.y);
-          animatedPosition.z = clamp(respawnZ + cos(uTime * (aSwayFreq * 0.85) + aPhase) * aSway * 0.35 + sin(uTime * 0.05 + aPhase) * aDrift.y, uIndoorZBounds.x, uIndoorZBounds.y);
-        }
-        vec4 mvPosition = modelViewMatrix * vec4(animatedPosition, 1.0);
-        float dist = max(-mvPosition.z, 1.0);
-        gl_PointSize = clamp(aSize * uPixelRatio * (8.5 / dist), 1.1, 15.0);
 
-        float depthFade = smoothstep(24.0, 7.0, dist) * smoothstep(1.4, 3.4, dist);
-        vOpacity *= depthFade;
-
+        gl_PointSize = clamp(aSize * uPixelRatio * (8.2 / dist), 1.4, 11.5);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform vec3 uWarmCream;
-      uniform vec3 uIceBlue;
+      uniform vec3 uSnowCool;
+      uniform vec3 uSnowWhite;
       varying float vOpacity;
       varying float vTint;
 
       void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0;
         if (r > 1.0) discard;
-        float softCircle = pow(max(0.0, 1.0 - r * r), 1.85);
-        vec3 col = mix(uIceBlue, uWarmCream, vTint);
-        gl_FragColor = vec4(col, softCircle * vOpacity);
+        float soft = 1.0 - smoothstep(0.25, 1.0, r);
+        vec3 col = mix(uSnowCool, uSnowWhite, vTint);
+        gl_FragColor = vec4(col, soft * vOpacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `
   });
 
   const snowPoints = new THREE.Points(snowGeo, snowMat);
-  snowPoints.frustumCulled = false;
+  snowPoints.name = 'unifiedOutdoorSnow3D';
+  snowPoints.frustumCulled = true;
   scene.add(snowPoints);
 
   function updateSnow(time) {
     snowMat.uniforms.uTime.value = time;
   }
+
+  const snowInfo = {
+    totalCount: totalSnowCount,
+    windDir: { x: Number(windRaw.x.toFixed(4)), y: 0, z: Number(windRaw.z.toFixed(4)) },
+    windTiltDeg: WIND_TILT_DEG,
+    dotWindow: Number(windRaw.dot(nWindow).toFixed(4)),
+    dotDoor: Number(windRaw.dot(nDoor).toFixed(4)),
+    zones: SNOW_ZONES.map((z) => ({ name: z.name, count: z.count, boxMin: z.boxMin, boxSize: z.boxSize })),
+    zoneOrder: records.map((r) => r.zone)
+  };
+  records.length = 0;
 
   // =========================================================================
   // 4B. Hạt Bokeh Ánh sáng điện ảnh (CanvasTexture radial gradient sprite nhẹ GPU)
@@ -384,6 +402,7 @@ export function buildAtmosphere(ctx) {
     snowPoints,
     snowMat,
     updateSnow,
+    snowInfo,
     bokehPoints,
     bokehMat,
     updateBokeh
