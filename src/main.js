@@ -1,11 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CONFIG } from './config.js';
+import { CONFIG } from './config.js?v=perf-lite-1';
 import { createAppContext } from './context.js';
 import {
   clamp,
@@ -18,15 +14,15 @@ import {
   resolvePresetDprCap,
   detectInitialQualityTier,
   createAdaptiveQualityMonitor
-} from './utils/quality.js?v=auto-quality-1';
+} from './utils/quality.js?v=perf-lite-1';
 import { createProceduralEnvMap } from './scene/envMap.js';
-import { buildRoomAndDecor } from './scene/room.js?v=perf-opt-1';
-import { buildLivingRoomFurniture } from './scene/furniture.js?v=perf-opt-1';
-import { buildRearSeatingAndTeaTable } from './scene/seatingAndCouple.js?v=perf-opt-1';
-import { createDogBed } from './scene/dogBed.js';
-import { createWalkingCat } from './scene/cat.js';
+import { buildRoomAndDecor } from './scene/room.js?v=perf-lite-1';
+import { buildLivingRoomFurniture } from './scene/furniture.js?v=perf-lite-1';
+import { buildRearSeatingAndTeaTable } from './scene/seatingAndCouple.js?v=perf-lite-1';
+import { createDogBed } from './scene/dogBed.js?v=perf-lite-1';
+import { createWalkingCat } from './scene/cat.js?v=perf-lite-1';
 import { buildGiftBoxesAndRug } from './scene/gifts.js?v=perf-opt-1';
-import { buildChristmasTree } from './scene/tree.js';
+import { buildChristmasTree } from './scene/tree.js?v=perf-lite-1';
 import { buildAtmosphere } from './scene/atmosphere.js';
 import { createVaultCrypto } from './features/vaultCrypto.js?v=safe-open-1';
 import { createAlbumFeature } from './features/album.js?v=safe-open-1';
@@ -213,9 +209,6 @@ let pendingReturnOrigin = null; // Giữ tạm originView qua pointerdown 'start
 let pendingFrontOrbit = null;   // { focusId, camPos, target, dist, halfSpanRad, minPolar, maxPolar } — chỉ áp giới hạn xoay SAU KHI bay tới nơi
 let focusPointerDown = null;
 let isUserDraggingControls = false;
-const _catPosPrev = new THREE.Vector3();
-const _catPosNow = new THREE.Vector3();
-const _catDelta = new THREE.Vector3();
 const _catTmpFwd = new THREE.Vector3();
 const _driftAnchorDir = new THREE.Vector3();
 const _driftCurDir = new THREE.Vector3();
@@ -843,52 +836,132 @@ function updateCabinAccents(time) {
 }
 
 // =========================================================================
-// 6. Hậu kỳ EffectComposer + UnrealBloomPass (GIỮ NGUYÊN)
+// 6. Quầng sáng giả siêu nhẹ thay thế Bloom mặc định (?bloom=1 để bật Bloom debug)
 // =========================================================================
-function createComposer() {
+function createSharedGlowTexture() {
+  const size = 64;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const gCtx = c.getContext('2d');
+  const grad = gCtx.createRadialGradient(size * 0.5, size * 0.5, 1, size * 0.5, size * 0.5, size * 0.5);
+  grad.addColorStop(0.0, 'rgba(255, 232, 180, 1.0)');
+  grad.addColorStop(0.28, 'rgba(255, 186, 98, 0.58)');
+  grad.addColorStop(0.62, 'rgba(255, 138, 46, 0.16)');
+  grad.addColorStop(1.0, 'rgba(255, 110, 20, 0.0)');
+  gCtx.fillStyle = grad;
+  gCtx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const sharedGlowTex = createSharedGlowTexture();
+
+const starFakeGlowMat = new THREE.SpriteMaterial({
+  map: sharedGlowTex,
+  color: '#ffd278',
+  transparent: true,
+  opacity: 0.0,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  toneMapped: false
+});
+const starFakeGlow = new THREE.Sprite(starFakeGlowMat);
+starFakeGlow.scale.set(2.3, 2.3, 1);
+star.add(starFakeGlow);
+
+const treeFakeGlowMat = new THREE.SpriteMaterial({
+  map: sharedGlowTex,
+  color: '#ffbe66',
+  transparent: true,
+  opacity: 0.0,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  toneMapped: false
+});
+const treeFakeGlow = new THREE.Sprite(treeFakeGlowMat);
+treeFakeGlow.position.set(0, 2.45, 0);
+treeFakeGlow.scale.set(6.8, 6.2, 1);
+scene.add(treeFakeGlow);
+
+const fireplaceFakeGlowMat = new THREE.SpriteMaterial({
+  map: sharedGlowTex,
+  color: '#ff9440',
+  transparent: true,
+  opacity: 0.20,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  toneMapped: false
+});
+const fireplaceFakeGlow = new THREE.Sprite(fireplaceFakeGlowMat);
+fireplaceFakeGlow.position.set(-8.45, 0.58, 2.45);
+fireplaceFakeGlow.scale.set(2.2, 1.75, 1);
+scene.add(fireplaceFakeGlow);
+
+let composer = null;
+let bloomPass = null;
+const enableDebugBloom = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('bloom') === '1';
+  } catch {
+    return false;
+  }
+})();
+
+async function initOptionalDebugBloom() {
+  if (!enableDebugBloom) return;
+  const [
+    { EffectComposer },
+    { RenderPass },
+    { UnrealBloomPass },
+    { OutputPass }
+  ] = await Promise.all([
+    import('three/addons/postprocessing/EffectComposer.js'),
+    import('three/addons/postprocessing/RenderPass.js'),
+    import('three/addons/postprocessing/UnrealBloomPass.js'),
+    import('three/addons/postprocessing/OutputPass.js')
+  ]);
   const pixelRatio = renderer.getPixelRatio();
   const width = Math.max(1, Math.floor(window.innerWidth * pixelRatio));
   const height = Math.max(1, Math.floor(window.innerHeight * pixelRatio));
-  const bloomWidth = Math.max(1, Math.floor(width * 0.55));
-  const bloomHeight = Math.max(1, Math.floor(height * 0.55));
-
+  const bloomWidth = Math.max(1, Math.floor(width * 0.5));
+  const bloomHeight = Math.max(1, Math.floor(height * 0.5));
   const rt = new THREE.WebGLRenderTarget(width, height, {
     type: THREE.HalfFloatType,
     samples: 0
   });
-
   const comp = new EffectComposer(renderer, rt);
   comp.setPixelRatio(pixelRatio);
   comp.setSize(window.innerWidth, window.innerHeight);
-
   comp.addPass(new RenderPass(scene, camera));
-
-  const bloomPass = new UnrealBloomPass(
+  const bp = new UnrealBloomPass(
     new THREE.Vector2(bloomWidth, bloomHeight),
     CONFIG.bloom.strength,
     CONFIG.bloom.radius,
     CONFIG.bloom.threshold
   );
-  comp.addPass(bloomPass);
-
+  comp.addPass(bp);
   comp.addPass(new OutputPass());
-
-  return { composer: comp, bloomPass };
+  composer = comp;
+  bloomPass = bp;
+  starFakeGlow.visible = false;
+  treeFakeGlow.visible = false;
+  fireplaceFakeGlow.visible = false;
 }
-
-const { composer, bloomPass } = createComposer();
+if (enableDebugBloom) {
+  void initOptionalDebugBloom();
+}
 
 const totalSnowCount = snowPoints.geometry.attributes.position.count;
 const totalBokehCount = bokehPoints.geometry.attributes.position.count;
 let lastResizeW = window.innerWidth;
 let lastResizeH = window.innerHeight;
 let lastResizeDpr = renderer.getPixelRatio();
-let lastAppliedBloomMode = null;
 
 function applyQualityTier(tier, forceResize = false) {
   if (!Object.prototype.hasOwnProperty.call(QUALITY_PRESETS, tier)) return;
   const preset = QUALITY_PRESETS[tier];
-  const bloomModeChanged = lastAppliedBloomMode !== preset.bloomMode;
   activeQualityTier = tier;
   activeQualityPreset = preset;
 
@@ -897,7 +970,6 @@ function applyQualityTier(tier, forceResize = false) {
   const pixelRatio = getRenderPixelRatio();
   const needResize =
     forceResize ||
-    bloomModeChanged ||
     w !== lastResizeW ||
     h !== lastResizeH ||
     pixelRatio !== lastResizeDpr;
@@ -906,18 +978,16 @@ function applyQualityTier(tier, forceResize = false) {
     lastResizeW = w;
     lastResizeH = h;
     lastResizeDpr = pixelRatio;
-    lastAppliedBloomMode = preset.bloomMode;
 
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(w, h);
-    composer.setPixelRatio(pixelRatio);
-    composer.setSize(w, h);
-    // EffectComposer.setSize resets UnrealBloomPass back to full size, so override it AFTER composer.setSize.
-    bloomPass.enabled = preset.bloomMode !== 'off';
-    if (bloomPass.enabled) {
-      const bloomWidth = Math.max(1, Math.floor(w * pixelRatio * preset.bloomScale));
-      const bloomHeight = Math.max(1, Math.floor(h * pixelRatio * preset.bloomScale));
-      bloomPass.setSize(bloomWidth, bloomHeight);
+    if (composer && bloomPass) {
+      composer.setPixelRatio(pixelRatio);
+      composer.setSize(w, h);
+      bloomPass.setSize(
+        Math.max(1, Math.floor(w * pixelRatio * 0.5)),
+        Math.max(1, Math.floor(h * pixelRatio * 0.5))
+      );
     }
 
     snowMat.uniforms.uPixelRatio.value = pixelRatio;
@@ -929,7 +999,7 @@ function applyQualityTier(tier, forceResize = false) {
   const snowDrawCount = Math.max(1, Math.round(totalSnowCount * preset.particleRatio));
   snowPoints.geometry.setDrawRange(0, snowDrawCount);
 
-  const bokehVisible = Boolean(preset.enableExtraGlowPlanes);
+  const bokehVisible = Boolean(preset.enableBokeh);
   bokehPoints.visible = bokehVisible;
   if (bokehVisible) {
     const bokehDrawCount = Math.max(1, Math.round(totalBokehCount * preset.particleRatio));
@@ -955,24 +1025,20 @@ window.__qualityDebug = {
     locked: qualityMonitor.isLocked(),
     initialReason: initialQuality.reason,
     pixelRatio: renderer.getPixelRatio(),
-    bloomMode: activeQualityPreset.bloomMode,
-    bloomEnabled: bloomPass.enabled,
+    bloomEnabled: Boolean(bloomPass && bloomPass.enabled),
     canvasSize: {
       width: renderer.domElement.width,
       height: renderer.domElement.height
     },
-    bloomTargetSize: !bloomPass.enabled
-      ? null
-      : {
-          width: bloomPass.renderTargetsHorizontal[0].width,
-          height: bloomPass.renderTargetsHorizontal[0].height
-        },
     avgFps: qualityMonitor.getAvgFps(),
     snowDrawCount: snowPoints.geometry.drawRange.count,
     totalSnowCount,
     bokehVisible: bokehPoints.visible,
     bokehDrawCount: bokehPoints.visible ? bokehPoints.geometry.drawRange.count : 0,
     totalBokehCount,
+    geometries: renderer.info.memory.geometries,
+    textures: renderer.info.memory.textures,
+    programs: renderer.info.programs ? renderer.info.programs.length : 0,
     renderCalls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles
   }),
@@ -1261,12 +1327,7 @@ if (fireplaceGroup) {
 const poodleBroadBox = poodleFocusRoot ? computeMeshOnlyBox3(poodleFocusRoot).expandByScalar(0.08) : null;
 const coupleBroadBox = coupleFocusRoots.length ? computeMeshOnlyBox3(coupleFocusRoots).expandByScalar(0.10) : null;
 const dogBedBroadBox = dogBedFocusRoot ? computeMeshOnlyBox3(dogBedFocusRoot).expandByScalar(0.08) : null;
-const catBroadBox = new THREE.Box3();
-const _catBroadSize = new THREE.Vector3(0.75, 0.75, 0.75);
-if (catFocusRoot) {
-  catFocusRoot.getWorldPosition(_catPosNow);
-  catBroadBox.setFromCenterAndSize(_catPosNow, _catBroadSize);
-}
+const catBroadBox = catFocusRoot ? computeMeshOnlyBox3(catFocusRoot).expandByScalar(0.10) : new THREE.Box3();
 
 // Gộp an toàn các mesh tĩnh cùng vật liệu trong cabinRoom để giảm mạnh draw calls (không chạm vật thể động/raycast lưới/shader riêng)
 function mergeStaticRoomMeshes() {
@@ -1618,20 +1679,19 @@ function enterOrSwitchFocus(nextId) {
     endPos = endTarget.clone().addScaledVector(viewDir, dist * Math.cos(elevRad));
     endPos.y = endTarget.y + dist * Math.sin(elevRad);
   } else if (isCat) {
-    // Khung hình ngoài cung đường đi, chếch chéo trước ~32° theo hướng mặt mèo, nâng ~22° thấy trọn mặt, mắt vàng & chuông
+    // Bé mèo đứng yên ở (-2.15, 0, 2.15) hướng về lò sưởi: đặt góc chéo trước-phía lối đi thoáng, thấy rõ mặt, mắt vàng & lò sưởi phía sau
     endTarget.y += size.y * 0.14;
     const spanXZ = Math.max(size.x, size.z);
-    const distV = (size.y * 0.5) / (tanHalfV * 0.23);
+    const distV = (size.y * 0.5) / (tanHalfV * 0.24);
     const distH = (spanXZ * 0.5) / (tanHalfH * 0.28);
-    dist = clamp(Math.max(distV, distH), controls.minDistance + 0.16, 1.25);
-    const radialOut = new THREE.Vector3(center.x, 0, center.z);
-    if (radialOut.lengthSq() < 1e-4) radialOut.set(0, 0, 1);
-    radialOut.normalize();
+    dist = clamp(Math.max(distV, distH), controls.minDistance + 0.16, 1.18);
     walkingCat.getForward(_catTmpFwd);
-    const viewDir = radialOut.clone().multiplyScalar(0.62).addScaledVector(_catTmpFwd, 0.78).normalize();
-    const elevRad = THREE.MathUtils.degToRad(22);
+    const sideOffset = new THREE.Vector3(0.45, 0, 0.89).normalize();
+    const viewDir = _catTmpFwd.clone().multiplyScalar(0.68).addScaledVector(sideOffset, 0.55).normalize();
+    const elevRad = THREE.MathUtils.degToRad(19);
     endPos = endTarget.clone().addScaledVector(viewDir, dist * Math.cos(elevRad));
-    endPos.y = endTarget.y + dist * Math.sin(elevRad);
+    endPos.y = Math.max(0.35, endTarget.y + dist * Math.sin(elevRad));
+    clampFocusCameraPos(endPos);
   } else if (isBookshelf) {
     // Khung hình chính diện kệ sách 4 tầng (cả chậu cây & chồng sách nóc xuống tận chân kệ) — tự tương thích desktop 16:9 & mobile dọc
     const W = size.z;
@@ -2072,13 +2132,17 @@ function frame() {
   star.rotation.z = 0.045 * Math.cos(time * 1.25);
 
   const starProgress = clamp((time - CONFIG.starAppearTime) / CONFIG.starGrowDuration, 0, 1);
-  starPointLight.intensity = easeOutCubic(starProgress) * 1.8;
+  const starEase = easeOutCubic(starProgress);
+  starPointLight.intensity = starEase * 1.8;
+  starFakeGlowMat.opacity = starEase * 0.58;
 
   // 8. Ánh sáng phản chiếu vàng ấm và bóng đổ mềm trên mặt thảm & sàn gỗ
   const lowerTierReady = smoothstepJS(CONFIG.introPause + 0.25, CONFIG.introPause + 2.0, time);
   groundUniforms.uLowerGlow.value = lowerTierReady;
   groundUniforms.uTreeCoverage.value = smoothstepJS(CONFIG.introPause + 0.15, CONFIG.introPause + 1.8, time);
   baseWarmLight.intensity = lowerTierReady * 1.65 * (0.94 + 0.06 * Math.sin(time * 3.1));
+  treeFakeGlowMat.opacity = lowerTierReady * 0.16;
+  fireplaceFakeGlowMat.opacity = 0.18 + 0.04 * Math.sin(sceneTime * 7.2) + 0.02 * Math.sin(sceneTime * 11.7);
 
   // 9. Cập nhật vệt sáng dẫn đường, tuyết ngoài trời, bokeh & chữ chúc mừng
   updateCometTrail(time, dt);
@@ -2088,33 +2152,8 @@ function frame() {
   updateGreetingOverlay(time);
   updateCabinAccents(sceneTime);
 
-  // Cập nhật bé mèo Tuxedo đi dạo & cộng delta trượt êm camera khi đang focus 'cat'
-  walkingCat.getWorldPosition(_catPosPrev);
+  // Bé mèo Tuxedo đứng yên nhìn về lò sưởi (thở nhẹ & đuôi đung đưa chậm, không còn tracking catDelta)
   walkingCat.update(sceneTime, dt);
-  walkingCat.getWorldPosition(_catPosNow);
-  if (catFocusRoot) catBroadBox.setFromCenterAndSize(_catPosNow, _catBroadSize);
-  _catDelta.subVectors(_catPosNow, _catPosPrev);
-  if (currentFocus === 'cat' && !isReturningToOrigin &&
-      !albumFeature.isAlbumOpen() && !safeFeature.isSafeLockFocused() && !safeFeature.hasSafeCameraTransition() &&
-      _catDelta.lengthSq() > 1e-10) {
-    if (focusTransition) {
-      focusTransition.endPos.add(_catDelta);
-      focusTransition.endTarget.add(_catDelta);
-      clampFocusCameraPos(focusTransition.endPos);
-      if (focusAnchor) {
-        focusAnchor.camPos.add(_catDelta);
-        focusAnchor.target.add(_catDelta);
-      }
-    } else if (!isUserDraggingControls) {
-      controls.target.add(_catDelta);
-      camera.position.add(_catDelta);
-      clampFocusCameraPos(camera.position);
-      if (focusAnchor) {
-        focusAnchor.target.add(_catDelta);
-        focusAnchor.camPos.add(_catDelta);
-      }
-    }
-  }
 
   if (!albumFeature.isAlbumOpen() && !safeFeature.isSafeLockFocused() && !safeFeature.hasSafeCameraTransition()) {
     if (focusTransition) {
@@ -2153,7 +2192,11 @@ function frame() {
   albumFeature.updateAlbumMotion(performance.now());
   safeFeature.updateDoorMotion(performance.now());
   safeFeature.updateSafeMotion(performance.now());
-  composer.render();
+  if (composer && bloomPass) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 }
 
 requestAnimationFrame(frame);

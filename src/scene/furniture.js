@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from '../config.js';
+import { CONFIG } from '../config.js?v=perf-lite-1';
 import { clamp, createSeededRandom } from '../utils/math.js';
 
 export function buildLivingRoomFurniture(ctx) {
@@ -85,9 +85,10 @@ export function buildLivingRoomFurniture(ctx) {
     const goldEmissive = cabinMaterials.gold;
 
     const stoneCanvas = document.createElement('canvas');
-    stoneCanvas.width = 512;
-    stoneCanvas.height = 512;
+    stoneCanvas.width = 256;
+    stoneCanvas.height = 256;
     const stoneCtx = stoneCanvas.getContext('2d');
+    stoneCtx.scale(0.5, 0.5);
     stoneCtx.fillStyle = '#33261d';
     stoneCtx.fillRect(0, 0, 512, 512);
     const stoneRand = createSeededRandom(4421);
@@ -1217,9 +1218,10 @@ export function buildLivingRoomFurniture(ctx) {
     }
 
     const doorCanvas = document.createElement('canvas');
-    doorCanvas.width = 512;
-    doorCanvas.height = 1024;
+    doorCanvas.width = 256;
+    doorCanvas.height = 512;
     const doorCtx = doorCanvas.getContext('2d');
+    doorCtx.scale(0.5, 0.5);
     const doorGrain = doorCtx.createLinearGradient(0, 0, 512, 0);
     doorGrain.addColorStop(0, '#3c2418');
     doorGrain.addColorStop(0.28, '#67452c');
@@ -1390,9 +1392,10 @@ export function buildLivingRoomFurniture(ctx) {
     doorPivot.add(doorHitbox);
 
     const skyCanvas = document.createElement('canvas');
-    skyCanvas.width = 512;
-    skyCanvas.height = 768;
+    skyCanvas.width = 256;
+    skyCanvas.height = 384;
     const skyCtx = skyCanvas.getContext('2d');
+    skyCtx.scale(0.5, 0.5);
     const nightGradient = skyCtx.createLinearGradient(0, 0, 0, 768);
     nightGradient.addColorStop(0, '#071426');
     nightGradient.addColorStop(0.62, '#102a42');
@@ -3625,9 +3628,10 @@ export function buildLivingRoomFurniture(ctx) {
     cabinRoom.add(safeRoot);
 
     const safeMetalCanvas = document.createElement('canvas');
-    safeMetalCanvas.width = 512;
-    safeMetalCanvas.height = 512;
+    safeMetalCanvas.width = 256;
+    safeMetalCanvas.height = 256;
     const safeMetalCtx = safeMetalCanvas.getContext('2d');
+    safeMetalCtx.scale(0.5, 0.5);
     const safeMetalGradient = safeMetalCtx.createLinearGradient(0, 0, 512, 512);
     safeMetalGradient.addColorStop(0, '#392f29');
     safeMetalGradient.addColorStop(0.48, '#221c19');
@@ -3778,10 +3782,11 @@ export function buildLivingRoomFurniture(ctx) {
     }
 
     const safeDoorCanvas = document.createElement('canvas');
-    safeDoorCanvas.width = 512;
-    safeDoorCanvas.height = 512;
+    safeDoorCanvas.width = 256;
+    safeDoorCanvas.height = 256;
     const safeDoorCtx = safeDoorCanvas.getContext('2d');
     safeDoorCtx.drawImage(safeMetalCanvas, 0, 0);
+    safeDoorCtx.scale(0.5, 0.5);
     safeDoorCtx.strokeStyle = 'rgba(190, 151, 92, 0.30)';
     safeDoorCtx.lineWidth = 8;
     safeDoorCtx.strokeRect(32, 32, 448, 448);

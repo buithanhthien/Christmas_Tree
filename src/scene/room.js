@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CONFIG, TWO_PI } from '../config.js';
+import { CONFIG, TWO_PI } from '../config.js?v=perf-lite-1';
 import { clamp, createSeededRandom } from '../utils/math.js';
 
 export function buildRoomAndDecor(ctx) {
@@ -21,23 +21,25 @@ export function buildRoomAndDecor(ctx) {
 
   // 1A. Tạo CanvasTexture vân ván sàn gỗ nâu trầm ấm tự nhiên
   function createHardwoodFloorTextures() {
-    const size = 1024;
+    const drawSize = 1024;
+    const size = 512;
     const diffCanvas = document.createElement('canvas');
     diffCanvas.width = size;
     diffCanvas.height = size;
     const ctx = diffCanvas.getContext('2d');
+    ctx.scale(size / drawSize, size / drawSize);
 
     const rand = createSeededRandom(3105);
     const rows = 10;
-    const rowH = size / rows;
+    const rowH = drawSize / rows;
 
     ctx.fillStyle = '#20120a';
-    ctx.fillRect(0, 0, size, size);
+    ctx.fillRect(0, 0, drawSize, drawSize);
 
     for (let row = 0; row < rows; row++) {
       const y0 = row * rowH;
       const plankCols = 3;
-      const colW = size / plankCols;
+      const colW = drawSize / plankCols;
       const rowOffset = (row % 2) * (colW * 0.46) + (rand() - 0.5) * 35;
 
       for (let col = -1; col <= plankCols; col++) {
@@ -100,7 +102,7 @@ export function buildRoomAndDecor(ctx) {
 
       // Đường khe ghép ngang giữa các hàng ván
       ctx.fillStyle = 'rgba(7, 3, 1, 0.85)';
-      ctx.fillRect(0, y0, size, 2.4);
+      ctx.fillRect(0, y0, drawSize, 2.4);
     }
 
     const map = new THREE.CanvasTexture(diffCanvas);
@@ -161,7 +163,7 @@ export function buildRoomAndDecor(ctx) {
           `
         )
         .replace(
-          '#include <dithering_fragment>',
+          '#include <tonemapping_fragment>',
           /* glsl */ `
           float r = length(vFloorWorldPos.xz);
 
@@ -201,7 +203,7 @@ export function buildRoomAndDecor(ctx) {
           );
           gl_FragColor.rgb *= mix(${CONFIG.floorEdgeBrightness.toFixed(2)}, 1.0, roomVignette);
 
-          #include <dithering_fragment>
+          #include <tonemapping_fragment>
           `
         );
     };
@@ -215,17 +217,19 @@ export function buildRoomAndDecor(ctx) {
 
   // 1B. Thảm tròn mùa đông ấm cúng dưới gốc cây (CanvasTexture dệt họa tiết Bắc Âu dịu)
   function createCozyCircularRug(giftFootprints) {
-    const size = 1024;
+    const drawSize = 1024;
+    const size = 512;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
-    const cx = size / 2;
-    const cy = size / 2;
-    const maxR = size * 0.485;
+    ctx.scale(size / drawSize, size / drawSize);
+    const cx = drawSize / 2;
+    const cy = drawSize / 2;
+    const maxR = drawSize * 0.485;
 
     ctx.fillStyle = '#470e14';
-    ctx.fillRect(0, 0, size, size);
+    ctx.fillRect(0, 0, drawSize, drawSize);
 
     // Nền thảm đỏ rượu trầm chuyển sắc ấm
     const baseGrad = ctx.createRadialGradient(cx, cy, maxR * 0.08, cx, cy, maxR);
@@ -362,7 +366,7 @@ export function buildRoomAndDecor(ctx) {
           `
         )
         .replace(
-          '#include <dithering_fragment>',
+          '#include <tonemapping_fragment>',
           /* glsl */ `
           float r = length(vRugWorldPos.xz);
 
@@ -385,7 +389,7 @@ export function buildRoomAndDecor(ctx) {
           warmAdd += vec3(1.0, 0.70, 0.28) * (uCometStrength * heightAtten * 0.90 / (0.55 + cometDist2 * 1.25));
 
           gl_FragColor.rgb += warmAdd;
-          #include <dithering_fragment>
+          #include <tonemapping_fragment>
           `
         );
     };
@@ -533,6 +537,8 @@ export function buildRoomAndDecor(ctx) {
           col += vec3(0.12, 0.28, 0.34) * mist;
 
           gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `
     });
@@ -547,8 +553,8 @@ export function buildRoomAndDecor(ctx) {
     const WALL_W = ROOM_W;
     const WALL_H = ROOM_CEILING_Y;
     const wallCanvas = document.createElement('canvas');
-    wallCanvas.width = 1024;
-    wallCanvas.height = 512;
+    wallCanvas.width = 512;
+    wallCanvas.height = 256;
     const wCtx = wallCanvas.getContext('2d');
 
     const mapX = (wx) => ((wx + WALL_W / 2) / WALL_W) * wallCanvas.width;
@@ -556,9 +562,10 @@ export function buildRoomAndDecor(ctx) {
 
     // Vẽ lên buffer phụ rồi áp blur quang học nhẹ 1 lần duy nhất lúc khởi tạo (0ms tốn GPU mỗi frame!)
     const rawWall = document.createElement('canvas');
-    rawWall.width = 1024;
-    rawWall.height = 512;
+    rawWall.width = 512;
+    rawWall.height = 256;
     const rw = rawWall.getContext('2d');
+    rw.scale(0.5, 0.5);
 
     // Nền tường gỗ ấm trầm (sáng dịu ấm quanh khung cửa sổ và dìm tối mềm về 4 góc phòng)
     const wallBg = rw.createRadialGradient(512, 290, 80, 512, 270, 520);
@@ -581,8 +588,8 @@ export function buildRoomAndDecor(ctx) {
     }
 
     // Phào ốp chân tường gỗ (wainscoting & baseboard)
-    const wainscotY = mapY(1.45);
-    const baseBoardY = mapY(0.28);
+    const wainscotY = (1 - 1.45 / WALL_H) * 512;
+    const baseBoardY = (1 - 0.28 / WALL_H) * 512;
     rw.fillStyle = 'rgba(38, 22, 14, 0.58)';
     rw.fillRect(0, wainscotY, 1024, 512 - wainscotY);
     rw.fillStyle = 'rgba(92, 58, 36, 0.45)';
@@ -591,17 +598,17 @@ export function buildRoomAndDecor(ctx) {
     rw.fillRect(0, baseBoardY, 1024, 512 - baseBoardY);
 
     // Áp độ mờ quang học nhẹ để bức tường xa trông out-of-focus tự nhiên như ống kính máy ảnh
-    wCtx.filter = 'blur(5px)';
+    wCtx.filter = 'blur(3px)';
     wCtx.drawImage(rawWall, 0, 0);
     wCtx.filter = 'none';
 
     // Lớp vignette tối sâu ở hai bên mép và trần phòng
-    const vig = wCtx.createRadialGradient(512, 290, 145, 512, 275, 505);
+    const vig = wCtx.createRadialGradient(256, 145, 72, 256, 138, 252);
     vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
     vig.addColorStop(0.62, 'rgba(5, 5, 8, 0.28)');
     vig.addColorStop(1, 'rgba(4, 4, 7, 0.85)');
     wCtx.fillStyle = vig;
-    wCtx.fillRect(0, 0, 1024, 512);
+    wCtx.fillRect(0, 0, 512, 256);
 
     // Khoét trong suốt 100% (nới nhẹ +0.05 để mép khoét nằm gọn bên dưới gờ khung gỗ 3D, không lộ răng cưa)
     wCtx.globalCompositeOperation = 'destination-out';
@@ -617,7 +624,7 @@ export function buildRoomAndDecor(ctx) {
 
     wCtx.moveTo(xLeft, yBottom);
     wCtx.lineTo(xLeft, ySpring);
-    wCtx.ellipse(512, ySpring, archRx, archRy, 0, Math.PI, 0, false);
+    wCtx.ellipse(wallCanvas.width * 0.5, ySpring, archRx, archRy, 0, Math.PI, 0, false);
     wCtx.lineTo(xRight, yBottom);
     wCtx.closePath();
     wCtx.fill();
@@ -641,8 +648,8 @@ export function buildRoomAndDecor(ctx) {
     roomGroup.add(backWallMesh);
 
     const plankCanvas = document.createElement('canvas');
-    plankCanvas.width = 768;
-    plankCanvas.height = 384;
+    plankCanvas.width = 512;
+    plankCanvas.height = 256;
     const plankCtx = plankCanvas.getContext('2d');
     plankCtx.fillStyle = '#382519';
     plankCtx.fillRect(0, 0, plankCanvas.width, plankCanvas.height);
@@ -676,8 +683,8 @@ export function buildRoomAndDecor(ctx) {
     plankWallTexture.repeat.set(2.1, 1.35);
 
     const rightWallCanvas = document.createElement('canvas');
-    rightWallCanvas.width = 1024;
-    rightWallCanvas.height = 512;
+    rightWallCanvas.width = 512;
+    rightWallCanvas.height = 256;
     const rightWallCtx = rightWallCanvas.getContext('2d');
     const wallTileWidth = rightWallCanvas.width / plankWallTexture.repeat.x;
     const wallTileHeight = rightWallCanvas.height / plankWallTexture.repeat.y;
@@ -720,8 +727,8 @@ export function buildRoomAndDecor(ctx) {
     rightWallTexture.colorSpace = THREE.SRGBColorSpace;
 
     const safeWallCanvas = document.createElement('canvas');
-    safeWallCanvas.width = 1024;
-    safeWallCanvas.height = 512;
+    safeWallCanvas.width = 512;
+    safeWallCanvas.height = 256;
     const safeWallCtx = safeWallCanvas.getContext('2d');
     for (let tileY = 0; tileY < plankWallTexture.repeat.y; tileY++) {
       for (let tileX = 0; tileX < plankWallTexture.repeat.x; tileX++) {
@@ -1121,6 +1128,8 @@ export function buildRoomAndDecor(ctx) {
 
           vec3 total = frostCol + warmCol;
           gl_FragColor = vec4(total, clamp(frostBottom + radialEdge + cornerFrost + warmSheen, 0.0, 0.28));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `
     });
@@ -1740,9 +1749,10 @@ export function buildRoomAndDecor(ctx) {
 
   const furnitureTextures = (() => {
     const textileCanvas = document.createElement('canvas');
-    textileCanvas.width = 512;
-    textileCanvas.height = 512;
+    textileCanvas.width = 256;
+    textileCanvas.height = 256;
     const textileCtx = textileCanvas.getContext('2d');
+    textileCtx.scale(0.5, 0.5);
     textileCtx.fillStyle = '#e7dccb';
     textileCtx.fillRect(0, 0, 512, 512);
     const textileRand = createSeededRandom(8301);
@@ -1773,10 +1783,11 @@ export function buildRoomAndDecor(ctx) {
     textileTexture.colorSpace = THREE.SRGBColorSpace;
 
     const shadeCanvas = document.createElement('canvas');
-    shadeCanvas.width = 512;
-    shadeCanvas.height = 512;
+    shadeCanvas.width = 256;
+    shadeCanvas.height = 256;
     const shadeCtx = shadeCanvas.getContext('2d');
     shadeCtx.drawImage(textileCanvas, 0, 0);
+    shadeCtx.scale(0.5, 0.5);
     const shadeGradient = shadeCtx.createLinearGradient(0, 0, 0, 512);
     shadeGradient.addColorStop(0, 'rgba(116, 65, 31, 0.12)');
     shadeGradient.addColorStop(0.38, 'rgba(255, 242, 211, 0.02)');
@@ -1788,9 +1799,10 @@ export function buildRoomAndDecor(ctx) {
     shadeTexture.colorSpace = THREE.SRGBColorSpace;
 
     const woodCanvas = document.createElement('canvas');
-    woodCanvas.width = 512;
-    woodCanvas.height = 512;
+    woodCanvas.width = 256;
+    woodCanvas.height = 256;
     const woodCtx = woodCanvas.getContext('2d');
+    woodCtx.scale(0.5, 0.5);
     const woodBase = woodCtx.createLinearGradient(0, 0, 512, 0);
     woodBase.addColorStop(0, '#4b2d1b');
     woodBase.addColorStop(0.23, '#79502f');
@@ -1816,9 +1828,10 @@ export function buildRoomAndDecor(ctx) {
     woodTexture.colorSpace = THREE.SRGBColorSpace;
 
     const shadowCanvas = document.createElement('canvas');
-    shadowCanvas.width = 256;
-    shadowCanvas.height = 256;
+    shadowCanvas.width = 128;
+    shadowCanvas.height = 128;
     const shadowCtx = shadowCanvas.getContext('2d');
+    shadowCtx.scale(0.5, 0.5);
     const contactGradient = shadowCtx.createRadialGradient(128, 128, 8, 128, 128, 126);
     contactGradient.addColorStop(0, 'rgba(25, 13, 7, 0.48)');
     contactGradient.addColorStop(0.52, 'rgba(25, 13, 7, 0.25)');
@@ -1828,9 +1841,10 @@ export function buildRoomAndDecor(ctx) {
     const contactShadow = new THREE.CanvasTexture(shadowCanvas);
 
     const glowCanvas = document.createElement('canvas');
-    glowCanvas.width = 256;
-    glowCanvas.height = 256;
+    glowCanvas.width = 128;
+    glowCanvas.height = 128;
     const glowCtx = glowCanvas.getContext('2d');
+    glowCtx.scale(0.5, 0.5);
     const warmGradient = glowCtx.createRadialGradient(128, 128, 5, 128, 128, 126);
     warmGradient.addColorStop(0, 'rgba(255, 190, 96, 0.50)');
     warmGradient.addColorStop(0.34, 'rgba(255, 151, 59, 0.22)');

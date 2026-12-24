@@ -16,9 +16,9 @@ export const CONFIG = {
   baseRadius: 2.24,
   foliageStartY: 0.44,
   turns: 6.5,                 // Số vòng dây đèn xoắn ốc (5-7 vòng)
-  branchCount: 700,           // Giảm tải tán lá, giữ độ phủ bằng kim lớn hơn
-  ornamentCount: 92,          // Số quả châu đỏ ruby & vàng đồng champagne (InstancedMesh)
-  lightCount: 275,            // Số bóng đèn vàng ấm dọc đường xoắn ốc
+  branchCount: 440,           // Giảm tải tán lá, bù kích thước nhẹ để giữ độ phủ tròn đầy
+  ornamentCount: 60,          // Số quả châu đỏ ruby & vàng đồng champagne (InstancedMesh)
+  lightCount: 180,            // Số bóng đèn vàng ấm dọc đường xoắn ốc
 
   // Tốc độ xoay & đung đưa (GIỮ NGUYÊN)
   rotationSpeed: 0.26,        // Tốc độ xoay trục Y của cây (rad/s)
@@ -125,9 +125,9 @@ export const CONFIG = {
 
   // Thông số mới: Không gian phòng, Cực quang, Hộp quà, Bokeh & Tuyết
   enableAurora: true,         // Bật/tắt cực quang (Aurora Borealis) ngoài cửa sổ
-  outdoorSnowCount: 360,      // Số hạt tuyết rơi chậm bên ngoài mặt kính cửa sổ
-  snowCount: 140,             // Bụi sáng/hạt tuyết mờ cực nhẹ lơ lửng trong phòng
-  bokehCount: 54,             // Số lượng hạt bokeh ánh sáng mờ tạo chiều sâu ống kính
+  outdoorSnowCount: 200,      // Số hạt tuyết rơi chậm bên ngoài mặt kính cửa sổ
+  snowCount: 70,              // Bụi sáng/hạt tuyết mờ cực nhẹ lơ lửng trong phòng
+  bokehCount: 24,             // Số lượng hạt bokeh ánh sáng mờ tạo chiều sâu ống kính
 
   giftCount: 9,               // Số lượng hộp quà 3D quanh gốc cây trên thảm (7-10 hộp)
   giftAppearTime: 2.25,       // Thời điểm hộp quà bắt đầu nảy lên sau khi tán dưới hoàn thiện

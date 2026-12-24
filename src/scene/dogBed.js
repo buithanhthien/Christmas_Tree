@@ -42,41 +42,43 @@ function getCushionTopY(x, z) {
   return Math.max(0.020, 0.086 * dome - dimple);
 }
 
-// CanvasTexture vải nhung/nỉ xanh rêu dệt mịn (512x512, seamless)
+// CanvasTexture vải nhung/nỉ xanh rêu dệt mịn (256x256, seamless)
 function createMossVelvetTextures(seed = 4109) {
-  const size = 512;
+  const drawSize = 512;
+  const size = 256;
+  const sc = size / drawSize;
   const cC = document.createElement('canvas'); cC.width = cC.height = size;
   const bC = document.createElement('canvas'); bC.width = bC.height = size;
   const rC = document.createElement('canvas'); rC.width = rC.height = size;
-  const cCtx = cC.getContext('2d');
-  const bCtx = bC.getContext('2d');
-  const rCtx = rC.getContext('2d');
+  const cCtx = cC.getContext('2d'); cCtx.scale(sc, sc);
+  const bCtx = bC.getContext('2d'); bCtx.scale(sc, sc);
+  const rCtx = rC.getContext('2d'); rCtx.scale(sc, sc);
 
   cCtx.fillStyle = MOSS_GREEN;
-  cCtx.fillRect(0, 0, size, size);
+  cCtx.fillRect(0, 0, drawSize, drawSize);
   bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, size, size);
+  bCtx.fillRect(0, 0, drawSize, drawSize);
   rCtx.fillStyle = '#ebebeb'; // ~0.92
-  rCtx.fillRect(0, 0, size, size);
+  rCtx.fillRect(0, 0, drawSize, drawSize);
 
   const rng = createSeededRandom(seed);
   // Sợi dệt mịn chéo dọc/ngang
-  for (let y = 0; y < size; y += 4) {
+  for (let y = 0; y < drawSize; y += 4) {
     const shade = rng() > 0.5 ? 'rgba(54,94,62,0.22)' : 'rgba(18,38,22,0.22)';
     cCtx.fillStyle = shade;
-    cCtx.fillRect(0, y, size, 2);
+    cCtx.fillRect(0, y, drawSize, 2);
     bCtx.fillStyle = rng() > 0.5 ? 'rgba(165,165,165,0.28)' : 'rgba(95,95,95,0.28)';
-    bCtx.fillRect(0, y, size, 2);
+    bCtx.fillRect(0, y, drawSize, 2);
   }
-  for (let x = 0; x < size; x += 4) {
+  for (let x = 0; x < drawSize; x += 4) {
     const shade = rng() > 0.5 ? 'rgba(58,98,66,0.16)' : 'rgba(16,34,20,0.16)';
     cCtx.fillStyle = shade;
-    cCtx.fillRect(x, 0, 2, size);
+    cCtx.fillRect(x, 0, 2, drawSize);
   }
   // Loang nhung mềm tự nhiên
-  for (let i = 0; i < 420; i++) {
-    const px = rng() * size;
-    const py = rng() * size;
+  for (let i = 0; i < 280; i++) {
+    const px = rng() * drawSize;
+    const py = rng() * drawSize;
     const rad = 14 + rng() * 28;
     const g = cCtx.createRadialGradient(px, py, 2, px, py, rad);
     g.addColorStop(0, rng() > 0.5 ? 'rgba(62,108,70,0.14)' : 'rgba(15,32,18,0.16)');
@@ -101,30 +103,32 @@ function createMossVelvetTextures(seed = 4109) {
   return { map: wrap(cC, true), bumpMap: wrap(bC), roughnessMap: wrap(rC) };
 }
 
-// CanvasTexture vải lông cừu trắng kem ấm cho lòng nệm (512x512, seamless)
+// CanvasTexture vải lông cừu trắng kem ấm cho lòng nệm (256x256, seamless)
 function createCreamFleeceTextures(seed = 5381) {
-  const size = 512;
+  const drawSize = 512;
+  const size = 256;
+  const sc = size / drawSize;
   const cC = document.createElement('canvas'); cC.width = cC.height = size;
   const bC = document.createElement('canvas'); bC.width = bC.height = size;
-  const cCtx = cC.getContext('2d');
-  const bCtx = bC.getContext('2d');
+  const cCtx = cC.getContext('2d'); cCtx.scale(sc, sc);
+  const bCtx = bC.getContext('2d'); bCtx.scale(sc, sc);
 
   cCtx.fillStyle = '#ead9be';
-  cCtx.fillRect(0, 0, size, size);
+  cCtx.fillRect(0, 0, drawSize, drawSize);
   bCtx.fillStyle = '#606060';
-  bCtx.fillRect(0, 0, size, size);
+  bCtx.fillRect(0, 0, drawSize, drawSize);
 
   const rng = createSeededRandom(seed);
-  for (let i = 0; i < 1600; i++) {
-    const cx = rng() * size;
-    const cy = rng() * size;
+  for (let i = 0; i < 950; i++) {
+    const cx = rng() * drawSize;
+    const cy = rng() * drawSize;
     const r = 6 + rng() * 11;
     const bright = rng() > 0.35;
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
+    for (const ox of [-drawSize, 0, drawSize]) {
+      for (const oy of [-drawSize, 0, drawSize]) {
         const px = cx + ox;
         const py = cy + oy;
-        if (px < -r * 2 || px > size + r * 2 || py < -r * 2 || py > size + r * 2) continue;
+        if (px < -r * 2 || px > drawSize + r * 2 || py < -r * 2 || py > drawSize + r * 2) continue;
         const cg = cCtx.createRadialGradient(px - r * 0.18, py - r * 0.18, r * 0.08, px, py, r);
         cg.addColorStop(0, bright ? 'rgba(255,247,232,0.72)' : 'rgba(246,232,208,0.62)');
         cg.addColorStop(0.65, 'rgba(235,216,186,0.40)');
@@ -151,9 +155,9 @@ function createCreamFleeceTextures(seed = 5381) {
   return { map: wrap(cC, true), bumpMap: wrap(bC) };
 }
 
-// CanvasTexture dệt len gân nổi cho chăn đỏ đô #722F37 (512x512, seamless)
+// CanvasTexture dệt len gân nổi cho chăn đỏ đô #722F37 (256x256, seamless)
 function createKnitThrowTextures() {
-  const size = 512;
+  const size = 256;
   const cC = document.createElement('canvas'); cC.width = cC.height = size;
   const bC = document.createElement('canvas'); bC.width = bC.height = size;
   const cCtx = cC.getContext('2d');
@@ -164,8 +168,8 @@ function createKnitThrowTextures() {
   bCtx.fillStyle = '#707070';
   bCtx.fillRect(0, 0, size, size);
 
-  const cols = 32;
-  const rows = 40;
+  const cols = 24;
+  const rows = 30;
   const cw = size / cols;
   const rh = size / rows;
   for (let i = 0; i < cols; i++) {
@@ -210,36 +214,38 @@ function createKnitThrowTextures() {
   return { map: wrap(cC, true), bumpMap: wrap(bC) };
 }
 
-// CanvasTexture bóng len vàng mật ong quấn sợi chéo (256x256)
+// CanvasTexture bóng len vàng mật ong quấn sợi chéo (128x128)
 function createYarnBallTextures(seed = 9103) {
-  const size = 256;
+  const drawSize = 256;
+  const size = 128;
+  const sc = size / drawSize;
   const cC = document.createElement('canvas'); cC.width = cC.height = size;
   const bC = document.createElement('canvas'); bC.width = bC.height = size;
-  const cCtx = cC.getContext('2d');
-  const bCtx = bC.getContext('2d');
+  const cCtx = cC.getContext('2d'); cCtx.scale(sc, sc);
+  const bCtx = bC.getContext('2d'); bCtx.scale(sc, sc);
 
   cCtx.fillStyle = YARN_GOLD;
-  cCtx.fillRect(0, 0, size, size);
+  cCtx.fillRect(0, 0, drawSize, drawSize);
   bCtx.fillStyle = '#555555';
-  bCtx.fillRect(0, 0, size, size);
+  bCtx.fillRect(0, 0, drawSize, drawSize);
 
   const rng = createSeededRandom(seed);
-  for (let i = 0; i < 65; i++) {
-    const y = rng() * size;
+  for (let i = 0; i < 48; i++) {
+    const y = rng() * drawSize;
     const slope = (rng() - 0.5) * 180;
     const bright = rng() > 0.45;
     cCtx.strokeStyle = bright ? 'rgba(242,202,126,0.52)' : 'rgba(138,94,32,0.48)';
     cCtx.lineWidth = 3.2 + rng() * 2.2;
     cCtx.beginPath();
     cCtx.moveTo(-20, y - slope);
-    cCtx.bezierCurveTo(size * 0.33, y - slope * 0.2, size * 0.66, y + slope * 0.2, size + 20, y + slope);
+    cCtx.bezierCurveTo(drawSize * 0.33, y - slope * 0.2, drawSize * 0.66, y + slope * 0.2, drawSize + 20, y + slope);
     cCtx.stroke();
 
     bCtx.strokeStyle = bright ? 'rgba(235,235,235,0.62)' : 'rgba(120,120,120,0.45)';
     bCtx.lineWidth = 3.6;
     bCtx.beginPath();
     bCtx.moveTo(-20, y - slope);
-    bCtx.bezierCurveTo(size * 0.33, y - slope * 0.2, size * 0.66, y + slope * 0.2, size + 20, y + slope);
+    bCtx.bezierCurveTo(drawSize * 0.33, y - slope * 0.2, drawSize * 0.66, y + slope * 0.2, drawSize + 20, y + slope);
     bCtx.stroke();
   }
 
@@ -548,12 +554,7 @@ export function createDogBed() {
   const fleeceTex = createCreamFleeceTextures(5381);
   const knitTex = createKnitThrowTextures();
   const yarnTex = createYarnBallTextures(9103);
-  const usePhysicalSheen = 'sheen' in new THREE.MeshPhysicalMaterial();
-
   const makeMat = (opts) => {
-    if (usePhysicalSheen && opts.sheen !== undefined) {
-      return new THREE.MeshPhysicalMaterial({ ...opts, clearcoat: 0.0 });
-    }
     const clean = { ...opts };
     delete clean.sheen;
     delete clean.sheenRoughness;

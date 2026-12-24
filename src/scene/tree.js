@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CONFIG, TWO_PI } from '../config.js';
+import { CONFIG, TWO_PI } from '../config.js?v=perf-lite-1';
 import {
   clamp,
   smoothstepJS,
@@ -390,10 +390,10 @@ export function buildChristmasTree(ctx) {
           `
         )
         .replace(
-          '#include <dithering_fragment>',
+          '#include <tonemapping_fragment>',
           /* glsl */ `
           gl_FragColor.rgb += vSpiralAddLight;
-          #include <dithering_fragment>
+          #include <tonemapping_fragment>
           `
         );
     };
@@ -440,7 +440,7 @@ export function buildChristmasTree(ctx) {
 
       const euler = new THREE.Euler(pitch, theta, roll, 'YXZ');
       const quat = new THREE.Quaternion().setFromEuler(euler);
-      const targetScale = new THREE.Vector3(widthScale, widthScale * 0.94, branchLen);
+      const targetScale = new THREE.Vector3(widthScale * 1.13, widthScale * 0.94 * 1.13, branchLen * 1.13);
 
       const spiralProg = getSpiralProgressForPoint(h, theta);
       const delay = clamp(
@@ -575,6 +575,8 @@ export function buildChristmasTree(ctx) {
         float alpha = clamp(core + midHalo * 0.70 + outerGlow * 0.32, 0.0, 1.0);
 
         gl_FragColor = vec4(col * brightness, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `
   });
@@ -755,7 +757,7 @@ export function buildChristmasTree(ctx) {
   );
   tree.add(cometHeadSprite);
 
-  const SPARK_COUNT = 110;
+  const SPARK_COUNT = 64;
   const sparkGeo = new THREE.BufferGeometry();
   const sparkPosArr = new Float32Array(SPARK_COUNT * 3);
   const sparkLifeArr = new Float32Array(SPARK_COUNT);
@@ -949,26 +951,22 @@ export function buildChristmasTree(ctx) {
     capPart.dispose();
     ringPart.dispose();
 
-    const redMat = new THREE.MeshPhysicalMaterial({
+    const redMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#ffffff'),
       emissive: new THREE.Color('#340207'),
       emissiveIntensity: 0.30,
-      metalness: 0.32,
+      metalness: 0.35,
       roughness: 0.14,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
       envMap: metallicEnvMap,
       envMapIntensity: 1.85
     });
 
-    const goldMat = new THREE.MeshPhysicalMaterial({
+    const goldMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#ffffff'),
       emissive: new THREE.Color('#301c03'),
       emissiveIntensity: 0.22,
-      metalness: 0.84,
+      metalness: 0.85,
       roughness: 0.15,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
       envMap: metallicEnvMap,
       envMapIntensity: 1.95
     });
@@ -1141,14 +1139,12 @@ export function buildChristmasTree(ctx) {
 
   const starMesh = new THREE.Mesh(
     createFacetedStarGeometry(0.42, 0.168, 0.13),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: new THREE.Color(CONFIG.colors.starGold),
       emissive: new THREE.Color(CONFIG.colors.starEmissive),
       emissiveIntensity: 1.10,
       metalness: 0.78,
       roughness: 0.18,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.1,
       envMap: metallicEnvMap,
       envMapIntensity: 1.9
     })

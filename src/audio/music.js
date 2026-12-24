@@ -1,4 +1,4 @@
-import { CONFIG } from '../config.js';
+import { CONFIG } from '../config.js?v=perf-lite-1';
 
 export function createMusicController() {
   let musicAudioContext = null;

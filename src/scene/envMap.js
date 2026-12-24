@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TWO_PI } from '../config.js';
+import { TWO_PI } from '../config.js?v=perf-lite-1';
 import { createSeededRandom } from '../utils/math.js';
 
 // =========================================================================

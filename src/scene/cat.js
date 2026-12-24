@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { createSeededRandom } from '../utils/math.js';
 
 // =========================================================================
-// BÉ MÈO TUXEDO LÔNG MƯỢT STYLIZED ĐI DẠO 1/3 VÒNG TRÒN PHÍA TRƯỚC-TRÁI CÂY THÔNG
+// BÉ MÈO TUXEDO LÔNG MƯỢT STYLIZED ĐỨNG YÊN GẦN CÂY THÔNG NHÌN VỀ LÒ SƯỞI
 // - Thân đen than đậm (#242730, không dùng #000000) + yếm/bụng/mõm/4 tất/chóp đuôi trắng kem (#f4ead8)
 // - Mắt vàng hổ phách đồng tử dọc + vòng cổ đỏ đô #722F37 + chuông vàng nhỏ
-// - Cung đi 120° ngoài mép thảm tròn (walkRadius = 3.00, 72° -> 192°), dừng ngước nhìn đèn & quay chữ U
+// - Đứng yên ngoài mép trước-trái thảm tròn (-2.15, 0, 2.15), hướng mặt về lò sưởi (-9.08, 0, 2.45)
 // =========================================================================
 const FUR_PRIMARY = '#242730';
 const FUR_ACCENT = '#f4ead8';
@@ -17,55 +17,35 @@ const COLLAR_WINE = '#722F37';
 const BELL_GOLD = '#d9ab43';
 const WHISKER_COLOR = '#dcd2c2';
 
-const WALK_RADIUS = 3.00;
-const START_ANGLE = THREE.MathUtils.degToRad(72);  // (+0.93, 0, +2.85) trước-phải nhẹ
-const END_ANGLE = THREE.MathUtils.degToRad(192);   // (-2.93, 0, -0.62) trái hướng về lò sưởi/ổ cún
+const CAT_POS_X = -2.15;
+const CAT_POS_Z = 2.15;
+const FIREPLACE_TARGET_X = -9.08;
+const FIREPLACE_TARGET_Z = 2.45;
+const CAT_IDLE_YAW = Math.atan2(FIREPLACE_TARGET_X - CAT_POS_X, FIREPLACE_TARGET_Z - CAT_POS_Z);
 
-const DUR_WALK_FWD = 8.6;
-const DUR_PAUSE_END = 2.0;
-const DUR_TURN_END = 0.78;
-const DUR_WALK_BACK = 8.6;
-const DUR_PAUSE_START = 1.9;
-const DUR_TURN_START = 0.78;
-
-function smoothstep(edge0, edge1, x) {
-  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
-  return t * t * (3 - 2 * t);
-}
-
-// Smooth ease envelope for first/last 10% of walk segment (returns normalized distance 0..1)
-function walkProgressEase(u) {
-  const a = 0.10;
-  const v = 1 / (1 - a);
-  if (u < a) return 0.5 * v * (u * u) / a;
-  if (u > 1 - a) {
-    const r = 1 - u;
-    return 1 - 0.5 * v * (r * r) / a;
-  }
-  return v * (u - 0.5 * a);
-}
-
-// CanvasTexture lông ngắn mượt (512x512, seamless) cho lông đen than & trắng kem
+// CanvasTexture lông ngắn mượt (256x256, seamless) cho lông đen than & trắng kem
 function createShortFurTextures(baseHex, streakLight, streakDark, seed = 2143) {
-  const size = 512;
+  const drawSize = 512;
+  const size = 256;
+  const sc = size / drawSize;
   const cC = document.createElement('canvas'); cC.width = cC.height = size;
   const bC = document.createElement('canvas'); bC.width = bC.height = size;
   const rC = document.createElement('canvas'); rC.width = rC.height = size;
-  const cCtx = cC.getContext('2d');
-  const bCtx = bC.getContext('2d');
-  const rCtx = rC.getContext('2d');
+  const cCtx = cC.getContext('2d'); cCtx.scale(sc, sc);
+  const bCtx = bC.getContext('2d'); bCtx.scale(sc, sc);
+  const rCtx = rC.getContext('2d'); rCtx.scale(sc, sc);
 
   cCtx.fillStyle = baseHex;
-  cCtx.fillRect(0, 0, size, size);
+  cCtx.fillRect(0, 0, drawSize, drawSize);
   bCtx.fillStyle = '#787878';
-  bCtx.fillRect(0, 0, size, size);
+  bCtx.fillRect(0, 0, drawSize, drawSize);
   rCtx.fillStyle = '#d4d4d4'; // ~0.83
-  rCtx.fillRect(0, 0, size, size);
+  rCtx.fillRect(0, 0, drawSize, drawSize);
 
   const rng = createSeededRandom(seed);
-  for (let i = 0; i < 2200; i++) {
-    const x = rng() * size;
-    const y = rng() * size;
+  for (let i = 0; i < 1200; i++) {
+    const x = rng() * drawSize;
+    const y = rng() * drawSize;
     const len = 10 + rng() * 14;
     const ang = (rng() - 0.5) * 0.25 + Math.PI * 0.5;
     const bright = rng() > 0.45;
@@ -108,12 +88,7 @@ export function createWalkingCat() {
 
   const darkFurTex = createShortFurTextures(FUR_PRIMARY, 'rgba(72,76,94,0.34)', 'rgba(20,22,28,0.36)', 2143);
   const lightFurTex = createShortFurTextures(FUR_ACCENT, 'rgba(255,250,240,0.40)', 'rgba(218,204,182,0.34)', 3257);
-  const usePhysicalSheen = 'sheen' in new THREE.MeshPhysicalMaterial();
-
   const makeFurMat = (opts) => {
-    if (usePhysicalSheen && opts.sheen !== undefined) {
-      return new THREE.MeshPhysicalMaterial({ ...opts, clearcoat: 0.0 });
-    }
     const clean = { ...opts };
     delete clean.sheen;
     delete clean.sheenRoughness;
@@ -468,136 +443,32 @@ export function createWalkingCat() {
   tailTip.add(tailWhiteTip);
 
   // =========================================================================
-  // 6) MÁY TRẠNG THÁI ĐI 1/3 VÒNG (WALK_FWD -> PAUSE_END -> TURN_AT_END -> WALK_BACK -> PAUSE_START -> TURN_AT_START)
+  // 6) TƯ THẾ ĐỨNG YÊN ẤM ÁP GẦN CÂY THÔNG, MẶT HƯỚNG VỀ LÒ SƯỞI
   // =========================================================================
-  let state = 'WALK_FWD';
-  let stateTime = 0;
-  let walkPhase = 0;
-  let currentAngle = START_ANGLE;
-  let currentYaw = -START_ANGLE;
+  group.position.set(CAT_POS_X, 0, CAT_POS_Z);
+  group.rotation.y = CAT_IDLE_YAW;
+  legFL.rotation.x = 0; legFL.position.y = HIP_Y;
+  legFR.rotation.x = 0; legFR.position.y = HIP_Y;
+  legBL.rotation.x = 0; legBL.position.y = HIP_Y;
+  legBR.rotation.x = 0; legBR.position.y = HIP_Y;
+  bellPivot.rotation.set(-0.62, 0, 0);
 
-  const setPoseAtAngle = (angle, yaw) => {
-    group.position.set(Math.cos(angle) * WALK_RADIUS, 0, Math.sin(angle) * WALK_RADIUS);
-    group.rotation.y = yaw;
-  };
-  setPoseAtAngle(currentAngle, currentYaw);
+  const update = (elapsedSec) => {
+    // Thở rất nhẹ & đuôi đung đưa chậm thư giãn
+    bodyPivot.position.y = BODY_BASE_Y + Math.sin(elapsedSec * 1.9) * 0.0022;
+    headPivot.rotation.x = -0.05 + Math.sin(elapsedSec * 0.9) * 0.02;
+    headPivot.rotation.y = Math.sin(elapsedSec * 0.55) * 0.04;
 
-  const applyStandingFeet = (damp) => {
-    const k = 1 - Math.min(1, damp);
-    legFL.rotation.x *= k; legFL.position.y = HIP_Y;
-    legFR.rotation.x *= k; legFR.position.y = HIP_Y;
-    legBL.rotation.x *= k; legBL.position.y = HIP_Y;
-    legBR.rotation.x *= k; legBR.position.y = HIP_Y;
-  };
+    tailBase.rotation.z = Math.sin(elapsedSec * 1.45) * 0.14;
+    tailMid.rotation.z = Math.sin(elapsedSec * 1.45 - 0.7) * 0.18;
+    tailTip.rotation.z = Math.sin(elapsedSec * 1.45 - 1.4) * 0.22;
 
-  const applyWalkGait = (amp, phase) => {
-    const s1 = Math.sin(phase);
-    const s2 = -s1;
-    // Cặp chéo (FL + BR) và (FR + BL) dao động ngược pha
-    const stride = 0.42 * amp;
-    const lift = 0.014 * amp;
-    legFL.rotation.x = -s1 * stride;
-    legBR.rotation.x = -s1 * stride * 0.94;
-    legFR.rotation.x = -s2 * stride;
-    legBL.rotation.x = -s2 * stride * 0.94;
-
-    legFL.position.y = HIP_Y + Math.max(0, Math.cos(phase)) * lift;
-    legBR.position.y = HIP_Y + Math.max(0, Math.cos(phase)) * lift * 0.9;
-    legFR.position.y = HIP_Y + Math.max(0, Math.cos(phase + Math.PI)) * lift;
-    legBL.position.y = HIP_Y + Math.max(0, Math.cos(phase + Math.PI)) * lift * 0.9;
-
-    bodyPivot.position.y = BODY_BASE_Y + Math.abs(Math.sin(phase)) * 0.008 * amp;
-    bodyPivot.rotation.z = Math.sin(phase) * 0.025 * amp;
-    headPivot.rotation.x = -0.04 + Math.sin(phase * 2) * 0.03 * amp;
-    headPivot.rotation.y = Math.sin(phase * 0.5) * 0.05 * amp;
-    bellPivot.rotation.z = Math.sin(phase + 0.5) * 0.24 * amp;
-    bellPivot.rotation.x = -0.62 + Math.cos(phase * 2) * 0.06 * amp;
-  };
-
-  const update = (elapsedSec, rawDt = 0.016) => {
-    const dt = Math.min(0.05, Math.max(0, rawDt));
-    stateTime += dt;
-
-    // Sóng đuôi chữ S luôn uyển chuyển tự nhiên
-    const tailFreq = state.startsWith('WALK') ? 3.2 : 1.9;
-    tailBase.rotation.z = Math.sin(elapsedSec * tailFreq) * 0.16;
-    tailMid.rotation.z = Math.sin(elapsedSec * tailFreq - 0.8) * 0.22;
-    tailTip.rotation.z = Math.sin(elapsedSec * tailFreq - 1.5) * 0.26;
-
-    // Mặc định mở mắt, chớp mắt nhanh 1 lần giữa lúc dừng
-    let blinkClosed = false;
-
-    if (state === 'WALK_FWD') {
-      const u = THREE.MathUtils.clamp(stateTime / DUR_WALK_FWD, 0, 1);
-      const eased = walkProgressEase(u);
-      currentAngle = THREE.MathUtils.lerp(START_ANGLE, END_ANGLE, eased);
-      currentYaw = -currentAngle; // mũi hướng tiếp tuyến (-sin a, cos a)
-      const amp = smoothstep(0, 0.10, u) * (1 - smoothstep(0.90, 1.0, u));
-      walkPhase += dt * (4.8 * (0.35 + 0.65 * amp));
-      applyWalkGait(amp, walkPhase);
-      if (u >= 1) { state = 'PAUSE_END'; stateTime = 0; }
-    } else if (state === 'PAUSE_END') {
-      const u = THREE.MathUtils.clamp(stateTime / DUR_PAUSE_END, 0, 1);
-      applyStandingFeet(dt * 12);
-      bodyPivot.position.y = BODY_BASE_Y + Math.sin(elapsedSec * 2.2) * 0.0025;
-      bodyPivot.rotation.z *= 0.9;
-      // Ngước mềm nhìn đèn cây thông phía bên trái trong rồi hạ lại
-      const lookEnv = Math.sin(u * Math.PI);
-      headPivot.rotation.y = 0.68 * lookEnv;
-      headPivot.rotation.x = -0.28 * lookEnv;
-      bellPivot.rotation.z *= 0.88;
-      if (u > 0.44 && u < 0.52) blinkClosed = true;
-      if (u >= 1) { state = 'TURN_AT_END'; stateTime = 0; }
-    } else if (state === 'TURN_AT_END') {
-      const u = THREE.MathUtils.clamp(stateTime / DUR_TURN_END, 0, 1);
-      const s = smoothstep(0, 1, u);
-      currentAngle = END_ANGLE;
-      // Quay đầu chữ U 180° hướng VÀO PHÍA CÂY THÔNG (-endAngle -> -endAngle - PI)
-      currentYaw = THREE.MathUtils.lerp(-END_ANGLE, -END_ANGLE - Math.PI, s);
-      walkPhase += dt * 7.2;
-      applyWalkGait(0.32 * Math.sin(u * Math.PI), walkPhase);
-      headPivot.rotation.y = 0.18 * Math.sin(u * Math.PI);
-      headPivot.rotation.x = -0.05;
-      if (u >= 1) { state = 'WALK_BACK'; stateTime = 0; }
-    } else if (state === 'WALK_BACK') {
-      const u = THREE.MathUtils.clamp(stateTime / DUR_WALK_BACK, 0, 1);
-      const eased = walkProgressEase(u);
-      currentAngle = THREE.MathUtils.lerp(END_ANGLE, START_ANGLE, eased);
-      currentYaw = -currentAngle + Math.PI; // mũi hướng tiếp tuyến ngược (+sin a, -cos a)
-      const amp = smoothstep(0, 0.10, u) * (1 - smoothstep(0.90, 1.0, u));
-      walkPhase += dt * (4.8 * (0.35 + 0.65 * amp));
-      applyWalkGait(amp, walkPhase);
-      if (u >= 1) { state = 'PAUSE_START'; stateTime = 0; }
-    } else if (state === 'PAUSE_START') {
-      const u = THREE.MathUtils.clamp(stateTime / DUR_PAUSE_START, 0, 1);
-      applyStandingFeet(dt * 12);
-      bodyPivot.position.y = BODY_BASE_Y + Math.sin(elapsedSec * 2.2) * 0.0025;
-      bodyPivot.rotation.z *= 0.9;
-      const lookEnv = Math.sin(u * Math.PI);
-      headPivot.rotation.y = 0.68 * lookEnv;
-      headPivot.rotation.x = -0.28 * lookEnv;
-      bellPivot.rotation.z *= 0.88;
-      if (u > 0.44 && u < 0.52) blinkClosed = true;
-      if (u >= 1) { state = 'TURN_AT_START'; stateTime = 0; }
-    } else if (state === 'TURN_AT_START') {
-      const u = THREE.MathUtils.clamp(stateTime / DUR_TURN_START, 0, 1);
-      const s = smoothstep(0, 1, u);
-      currentAngle = START_ANGLE;
-      // Quay đầu chữ U 180° hướng VÀO PHÍA CÂY THÔNG (-startAngle + PI -> -startAngle + 2*PI)
-      currentYaw = THREE.MathUtils.lerp(-START_ANGLE + Math.PI, -START_ANGLE + Math.PI * 2, s);
-      walkPhase += dt * 7.2;
-      applyWalkGait(0.32 * Math.sin(u * Math.PI), walkPhase);
-      headPivot.rotation.y = 0.18 * Math.sin(u * Math.PI);
-      headPivot.rotation.x = -0.05;
-      if (u >= 1) { state = 'WALK_FWD'; stateTime = 0; }
-    }
-
+    const blinkPhase = elapsedSec % 6.2;
+    const blinkClosed = blinkPhase > 3.0 && blinkPhase < 3.14;
     for (let i = 0; i < eyelidMeshes.length; i++) {
       eyelidMeshes[i].visible = blinkClosed;
       eyelidMeshes[i].scale.y = blinkClosed ? 1.0 : 0.05;
     }
-
-    setPoseAtAngle(currentAngle, currentYaw);
   };
 
   // Đồng bộ ánh sáng theo công tắc đèn trần (mọi giá trị << ngưỡng Bloom 0.88)
@@ -635,12 +506,6 @@ export function createWalkingCat() {
     setCeilingLight,
     getWorldPosition,
     getForward,
-    getState: () => ({ state, angle: currentAngle, yaw: currentYaw }),
-    walkConfig: {
-      radius: WALK_RADIUS,
-      startAngle: START_ANGLE,
-      endAngle: END_ANGLE,
-      durations: { DUR_WALK_FWD, DUR_PAUSE_END, DUR_TURN_END, DUR_WALK_BACK, DUR_PAUSE_START, DUR_TURN_START }
-    }
+    getState: () => ({ state: 'IDLE', x: CAT_POS_X, z: CAT_POS_Z, yaw: CAT_IDLE_YAW })
   };
 }

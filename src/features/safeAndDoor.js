@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from '../config.js';
+import { CONFIG } from '../config.js?v=perf-lite-1';
 import { clamp, easeOutCubic, easeInOutCubic } from '../utils/math.js';
 
 export const SAFE_RING_REPEAT = 0.05;

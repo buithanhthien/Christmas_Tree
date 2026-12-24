@@ -13,38 +13,43 @@ const SHELL_ALPHA_TESTS = [0.18, 0.28, 0.40, 0.52, 0.62, 0.72];
 const SHELL_ALBEDOS = ['#f0ddc2', '#f4e4cc', '#f7ead6', '#faf0e0', '#fcf5e8', FUR_BASE_COLOR];
 
 function createShellFurTextures(seed = 8423) {
-  const size = 512;
+  const drawSize = 512;
+  const size = 256;
+  const scale = size / drawSize;
 
   const cC = document.createElement('canvas');
   cC.width = size;
   cC.height = size;
   const cCtx = cC.getContext('2d');
+  cCtx.scale(scale, scale);
 
   const aC = document.createElement('canvas');
   aC.width = size;
   aC.height = size;
   const aCtx = aC.getContext('2d');
+  aCtx.scale(scale, scale);
 
   const bC = document.createElement('canvas');
   bC.width = size;
   bC.height = size;
   const bCtx = bC.getContext('2d');
+  bCtx.scale(scale, scale);
 
   // Albedo root: kem bơ ấm sáng sạch (tránh ám xanh rêu dưới ánh ambient lạnh)
   cCtx.fillStyle = '#ecd8bc';
-  cCtx.fillRect(0, 0, size, size);
+  cCtx.fillRect(0, 0, drawSize, drawSize);
   // Alpha root: nền đen để các tầng shell với alphaTest tăng dần tách rõ từng chùm lông xoăn bông
   aCtx.fillStyle = '#080808';
-  aCtx.fillRect(0, 0, size, size);
+  aCtx.fillRect(0, 0, drawSize, drawSize);
   // Bump root: nền thấp
   bCtx.fillStyle = '#383838';
-  bCtx.fillRect(0, 0, size, size);
+  bCtx.fillRect(0, 0, drawSize, drawSize);
 
   const rng = createSeededRandom(seed);
   // Vẽ dày đặc các cụm xoăn Poodle phủ đều 3x3 wrap (liền mạch tuyệt đối khi repeat)
-  for (let i = 0; i < 1950; i++) {
-    const cx = rng() * size;
-    const cy = rng() * size;
+  for (let i = 0; i < 1200; i++) {
+    const cx = rng() * drawSize;
+    const cy = rng() * drawSize;
     const r = 6.5 + rng() * 10.5;
     const peak = 0.68 + rng() * 0.32; // Trải đều đỉnh độ cao để từng shell layer cắt tự nhiên
     const arcStart = rng() * Math.PI * 2;
@@ -52,11 +57,11 @@ function createShellFurTextures(seed = 8423) {
     const vPeak = Math.round(peak * 255);
     const vMid = Math.round(peak * 172);
 
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
+    for (const ox of [-drawSize, 0, drawSize]) {
+      for (const oy of [-drawSize, 0, drawSize]) {
         const px = cx + ox;
         const py = cy + oy;
-        if (px < -r * 2 || px > size + r * 2 || py < -r * 2 || py > size + r * 2) continue;
+        if (px < -r * 2 || px > drawSize + r * 2 || py < -r * 2 || py > drawSize + r * 2) continue;
 
         // 1) Color map: chuyển sắc mềm kem bơ ấm sáng (#ecd8bc -> #f8ecd8 -> #fff9ee)
         const cGrad = cCtx.createRadialGradient(px - r * 0.20, py - r * 0.20, r * 0.06, px, py, r);
@@ -274,49 +279,18 @@ function buildSculptedCurlTuft(rx, ry, rz, twist = 0.22, seedOffset = 0) {
   return geo;
 }
 
-function createSleepZTexture(charText, fontSize = 64) {
-  const size = 128;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, size, size);
-
-  ctx.save();
-  ctx.translate(size * 0.5, size * 0.54);
-  ctx.rotate(-0.14);
-  ctx.font = `700 ${fontSize}px 'Segoe UI', 'Comic Sans MS', 'Trebuchet MS', sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = 6;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(48, 34, 24, 0.50)';
-  ctx.strokeText(charText, 0, 0);
-  ctx.fillStyle = '#f7ebd4';
-  ctx.fillText(charText, 0, 0);
-  ctx.restore();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 export function createLapPoodle() {
   const poodleGroup = new THREE.Group(); // Pivot đáy tại minY = 0 đặt khít mặt váy xếp ly
   const breathingGroup = new THREE.Group();
   poodleGroup.add(breathingGroup);
 
   const furTex = createShellFurTextures(8423);
-  const usePhysicalSheen = 'sheen' in new THREE.MeshPhysicalMaterial();
 
   const makeFurMat = ({
     color,
     emissive = FUR_EMISSIVE_HEX,
     emissiveIntensity,
     roughness = 0.92,
-    sheen = 0.65,
-    sheenRoughness = 0.78,
-    sheenColor = '#ffe4bc',
     bumpScale = 0.020,
     alphaTest = 0
   }) => {
@@ -336,15 +310,6 @@ export function createLapPoodle() {
     if (alphaTest > 0) {
       base.alphaMap = furTex.alphaMap;
       base.alphaTest = alphaTest;
-    }
-    if (usePhysicalSheen) {
-      return new THREE.MeshPhysicalMaterial({
-        ...base,
-        clearcoat: 0.0,
-        sheen,
-        sheenRoughness,
-        sheenColor: new THREE.Color(sheenColor)
-      });
     }
     return new THREE.MeshStandardMaterial(base);
   };
@@ -677,30 +642,7 @@ export function createLapPoodle() {
     headPivot.add(new THREE.Mesh(new THREE.TubeGeometry(eyeCurve, 12, 0.0038, 7, false), eyeClosedMat));
   }
 
-  // =========================================================================
-  // 7) 3 CHỮ z Z z MỜ BAY LÊN & DẠT SANG TRÁI (không cắt mặt/nơ cô gái)
-  // =========================================================================
-  const zSpecs = [
-    { char: 'z', fontSize: 54, baseScale: 0.058, phase: 0.00 },
-    { char: 'Z', fontSize: 68, baseScale: 0.074, phase: 0.33 },
-    { char: 'z', fontSize: 58, baseScale: 0.064, phase: 0.66 }
-  ];
-  const sleepSprites = zSpecs.map((spec) => {
-    const mat = new THREE.SpriteMaterial({
-      map: createSleepZTexture(spec.char, spec.fontSize),
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-      blending: THREE.NormalBlending
-    });
-    const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(spec.baseScale, spec.baseScale, 1);
-    sprite.renderOrder = 6;
-    poodleGroup.add(sprite);
-    return { sprite, mat, baseScale: spec.baseScale, phase: spec.phase };
-  });
-
-  // 8) Hàm update(elapsedSec): thở nhẹ + đồng bộ emissive tất cả shell/tuft từ poodleMainMat + bay z Z z
+  // 7) Hàm update(elapsedSec): thở nhẹ + đồng bộ emissive tất cả shell/tuft từ poodleMainMat (đã bỏ chữ z Z z)
   const update = (elapsedSec) => {
     const breathWave = 0.5 + 0.5 * Math.sin(elapsedSec * 1.55); // ~4.05s / nhịp thở êm
     const scaleY = 1.0 + breathWave * 0.032;
@@ -717,29 +659,7 @@ export function createLapPoodle() {
     tuftMat.emissiveIntensity = mainEm * 0.96;
     tuftShadeMat.emissiveIntensity = shadeEm * 1.02;
 
-    const breathLiftY = (scaleY - 1.0) * 0.118;
-
-    const cycleSec = 4.8;
-    for (let i = 0; i < sleepSprites.length; i++) {
-      const s = sleepSprites[i];
-      const u = ((elapsedSec / cycleSec) + s.phase) % 1.0;
-      let op;
-      if (u < 0.20) op = (u / 0.20) * 0.54;
-      else if (u < 0.68) op = 0.54;
-      else op = ((1.0 - u) / 0.32) * 0.54;
-
-      s.mat.opacity = op;
-      const swayX = Math.sin(u * Math.PI * 2.4 + i * 1.7) * 0.018;
-      s.sprite.position.set(
-        -0.105 - u * 0.175 + swayX,
-        0.178 + u * 0.255,
-        0.072 + u * 0.020
-      );
-      const sc = s.baseScale * (0.72 + u * 0.42);
-      s.sprite.scale.set(sc, sc, 1);
-    }
-
-    return breathLiftY;
+    return (scaleY - 1.0) * 0.118;
   };
 
   return {

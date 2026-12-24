@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from '../config.js';
+import { CONFIG } from '../config.js?v=perf-lite-1';
 import { createSeededRandom } from '../utils/math.js';
-import { createLapPoodle } from './poodle.js';
+import { createLapPoodle } from './poodle.js?v=perf-lite-1';
 
 export function buildSofaCouple(ctx, params) {
   const { renderer, createBeveledBox } = ctx;
@@ -167,9 +167,10 @@ export function buildSofaCouple(ctx, params) {
   });
   // Texture tóc nữ nâu đỏ đồng ấm gợn sóng (nhiều tầng sắc độ, không bị chìm đen trong phòng tối)
   const fHairTexCanvas = document.createElement('canvas');
-  fHairTexCanvas.width = 512;
-  fHairTexCanvas.height = 512;
+  fHairTexCanvas.width = 256;
+  fHairTexCanvas.height = 256;
   const fhCtx = fHairTexCanvas.getContext('2d');
+  fhCtx.scale(0.5, 0.5);
   fhCtx.fillStyle = '#8e3f25';
   fhCtx.fillRect(0, 0, 512, 512);
   const fhRng = createSeededRandom(8291);
@@ -213,9 +214,10 @@ export function buildSofaCouple(ctx, params) {
   });
   // Texture tóc nam Textured Crop / Modern Caesar nâu espresso đậm (sợi thẳng chải đổ về trước, KHÔNG xoăn)
   const maleHairTexCanvas = document.createElement('canvas');
-  maleHairTexCanvas.width = 512;
-  maleHairTexCanvas.height = 512;
+  maleHairTexCanvas.width = 256;
+  maleHairTexCanvas.height = 256;
   const mhCtx = maleHairTexCanvas.getContext('2d');
+  mhCtx.scale(0.5, 0.5);
   mhCtx.fillStyle = '#4a3528';
   mhCtx.fillRect(0, 0, 512, 512);
   const mhRng = createSeededRandom(6143);

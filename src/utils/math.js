@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG, TWO_PI } from '../config.js';
+import { CONFIG, TWO_PI } from '../config.js?v=perf-lite-1';
 
 // =========================================================================
 // Hàm Toán học & Easing (GIỮ NGUYÊN)

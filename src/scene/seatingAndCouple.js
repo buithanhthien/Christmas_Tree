@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from '../config.js';
+import { CONFIG } from '../config.js?v=perf-lite-1';
 import { createSeededRandom } from '../utils/math.js';
-import { buildSofaCouple } from './couple.js';
+import { buildSofaCouple } from './couple.js?v=perf-lite-1';
 
 export function buildRearSeatingAndTeaTable(ctx) {
   const {
