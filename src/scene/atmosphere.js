@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG, TWO_PI } from '../config.js?v=perf-lite-1';
+import { CONFIG, TWO_PI } from '../config.js?v=ambience-2';
 import { smoothstepJS, createSeededRandom } from '../utils/math.js';
 
 export function buildAtmosphere(ctx) {

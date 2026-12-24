@@ -176,6 +176,19 @@ canvas {
   height: 14px;
   stroke: currentColor;
   fill: none;
+  flex-shrink: 0;
+}
+
+#music-btn[aria-pressed="true"] .sound-mute {
+  display: none;
+}
+
+#music-btn[aria-pressed="false"] {
+  opacity: 0.84;
+}
+
+#music-btn[aria-pressed="false"] .sound-waves {
+  display: none;
 }
 
 #music-btn:disabled {
