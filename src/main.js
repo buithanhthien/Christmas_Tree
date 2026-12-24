@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CONFIG } from './config.js?v=ambience-2';
+import { CONFIG } from './config.js?v=fire-only-1';
 import { createAppContext } from './context.js';
 import {
   clamp,
@@ -32,7 +32,7 @@ import {
   getSafeRingOffset,
   createSafeAndDoorFeature
 } from './features/safeAndDoor.js?v=snow-3d-1';
-import { createMusicController } from './audio/music.js?v=ambience-2';
+import { createMusicController } from './audio/music.js?v=fire-only-1';
 
 // Cập nhật nội dung chữ chúc mừng từ CONFIG
 const greetingOverlayEl = document.getElementById('greeting-overlay');
@@ -1124,15 +1124,12 @@ function resetAnimation() {
 
 const musicController = createMusicController();
 
-// Spatial camera mix anchors (fireplace opening & arched snow window) — hoisted, 0 per-frame allocs
+// Spatial camera mix anchor for fireplace sound only (3D snow windDir is separate and untouched)
 const FIREPLACE_SOUND_POS = new THREE.Vector3(-8.55, 0.95, 2.45);
-const WINDOW_SOUND_POS = new THREE.Vector3(0, 3.35, CONFIG.livingRoom.frontWallZ);
 const _ambCamDir = new THREE.Vector3();
 const _ambToFire = new THREE.Vector3();
-const _ambToWin = new THREE.Vector3();
 let lastSpatialAudioMs = -1000;
 let lastSentFireMix = -1;
-let lastSentWindMix = -1;
 
 function computeAmbientSpatialMix(camPos, camDir, focusId) {
   _ambToFire.subVectors(FIREPLACE_SOUND_POS, camPos);
@@ -1140,46 +1137,30 @@ function computeAmbientSpatialMix(camPos, camDir, focusId) {
   _ambToFire.multiplyScalar(1 / fireDist);
   const fireDot = camDir.dot(_ambToFire);
 
-  _ambToWin.subVectors(WINDOW_SOUND_POS, camPos);
-  const winDist = Math.max(0.001, _ambToWin.length());
-  _ambToWin.multiplyScalar(1 / winDist);
-  const winDot = camDir.dot(_ambToWin);
-
-  const fireProx = clamp((9.4 - fireDist) / 6.0, -0.35, 1.0);
-  const fireLook = clamp((fireDot - 0.45) / 0.55, -0.6, 1.0);
-  let fireScore = fireProx * 0.62 + fireLook * 0.38;
-  if (focusId === 'fireplace') fireScore = Math.max(fireScore, 0.88);
-
-  const winProx = clamp((13.5 - winDist) / 9.5, 0.0, 1.0);
-  const winLook = clamp((winDot - 0.35) / 0.65, 0.0, 1.0);
-  const winScore = winProx * (0.45 + 0.55 * winLook);
+  // originView: fireDist ≈ 9.4, fireDot ≈ 0.45 -> fireMix ≈ 1.00
+  // fireplace zoom / close -> fireMix ≈ 1.25-1.35
+  // facing away toward side door / bookshelf -> fireMix ≈ 0.72-0.85
+  const fireProx = clamp((9.4 - fireDist) / 5.4, -1.0, 1.0);
+  const fireLook = clamp((fireDot - 0.45) / 0.55, -1.0, 1.0);
+  let fireScore = fireProx * 0.58 + fireLook * 0.42;
+  if (focusId === 'fireplace') fireScore = Math.max(fireScore, 0.92);
 
   const fireMix = clamp(
-    1.0 + Math.max(0, fireScore) * 0.34 - Math.max(0, -fireScore) * 0.14 - winScore * 0.16,
-    0.78,
-    1.38
+    1.0 + Math.max(0, fireScore) * 0.34 - Math.max(0, -fireScore) * 0.28,
+    0.72,
+    1.35
   );
-  const windMix = clamp(
-    1.0 + winScore * 0.95 - Math.max(0, fireScore) * 0.14,
-    0.84,
-    2.05
-  );
-  return { fireMix, windMix };
+  return { fireMix };
 }
 
 function updateAmbientSpatialMix(nowMs, force = false) {
   if (!force && nowMs - lastSpatialAudioMs < 130) return;
   lastSpatialAudioMs = nowMs;
   camera.getWorldDirection(_ambCamDir);
-  const { fireMix, windMix } = computeAmbientSpatialMix(camera.position, _ambCamDir, currentFocus);
-  if (
-    force ||
-    Math.abs(fireMix - lastSentFireMix) > 0.02 ||
-    Math.abs(windMix - lastSentWindMix) > 0.02
-  ) {
+  const { fireMix } = computeAmbientSpatialMix(camera.position, _ambCamDir, currentFocus);
+  if (force || Math.abs(fireMix - lastSentFireMix) > 0.02) {
     lastSentFireMix = fireMix;
-    lastSentWindMix = windMix;
-    musicController.updateSpatialMix({ fireMix, windMix });
+    musicController.updateSpatialMix({ fireMix });
   }
 }
 
@@ -1194,13 +1175,11 @@ window.__ambienceDebug = {
   previewSpatialAt: (px, py, pz, tx, ty, tz, focusId = null) => {
     const pos = new THREE.Vector3(px, py, pz);
     const dir = new THREE.Vector3(tx - px, ty - py, tz - pz).normalize();
-    const { fireMix, windMix } = computeAmbientSpatialMix(pos, dir, focusId);
+    const { fireMix } = computeAmbientSpatialMix(pos, dir, focusId);
     return {
       fireMix: Number(fireMix.toFixed(3)),
-      windMix: Number(windMix.toFixed(3)),
       fireGain: Number((CONFIG.ambience.baseFireWeight * fireMix).toFixed(3)),
-      windGain: Number((CONFIG.ambience.baseWindWeight * windMix).toFixed(3)),
-      crackleFactor: Number(clamp(fireMix, 0.75, 1.45).toFixed(3))
+      crackleFactor: Number(clamp(fireMix, 0.72, 1.38).toFixed(3))
     };
   },
   setPoseAndMeasure: (px, py, pz, tx, ty, tz) => {
@@ -1210,7 +1189,8 @@ window.__ambienceDebug = {
     controls.update();
     updateAmbientSpatialMix(performance.now(), true);
     return musicController.getDebugState();
-  }
+  },
+  measureOffline: (fireMix = 1.0, durationSec = 4.0) => musicController.measureOffline(fireMix, durationSec)
 };
 
 const replayBtn = document.getElementById('replay-btn');

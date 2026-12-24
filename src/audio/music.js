@@ -1,20 +1,16 @@
-import { CONFIG } from '../config.js?v=ambience-2';
+import { CONFIG } from '../config.js?v=fire-only-1';
 
-// Procedural Web Audio API fireplace warmth + crisp 3-voice wood crackle (~86% weight)
-// with a subtle distant winter breeze behind closed glass (~14% weight).
-// Strictly lazy-initialized on the first user gesture so frame 1 stays fast.
+// Procedural Web Audio API warm fireplace hearth bed + 3-voice wood crackling.
+// Strictly lazy-initialized on the first user gesture so initial frame 1 stays fast.
 export function createMusicController() {
   const cfg = CONFIG.ambience;
   const BASE_FIRE_LPF_HZ = 185;
-  const BASE_WIND_BPF_HZ = 460;
 
   let audioCtx = null;
   let masterGain = null;
-  let compressor = null;
+  let limiter = null;
   let fireMixGain = null;
-  let windMixGain = null;
   let fireLowpass = null;
-  let windBedFilter = null;
   let crackleBusGain = null;
   let pinkNoiseBuffer = null;
   let whiteNoiseBuffer = null;
@@ -31,7 +27,6 @@ export function createMusicController() {
   let suspendedByVisibility = false;
 
   let currentFireMix = 1.0;
-  let currentWindMix = 1.0;
   let currentCrackleFactor = 1.0;
 
   const unlockEvents = ['pointerdown', 'click', 'keydown', 'touchstart'];
@@ -45,11 +40,8 @@ export function createMusicController() {
   function updateSoundButton(isOn) {
     if (!soundButton) return;
     soundButton.setAttribute('aria-pressed', String(isOn));
-    const label = isOn
-      ? 'Toggle fireplace & wind sound (On)'
-      : 'Toggle fireplace & wind sound (Off)';
-    soundButton.setAttribute('aria-label', label);
-    soundButton.title = 'Toggle fireplace & wind sound';
+    soundButton.setAttribute('aria-label', 'Toggle fireplace sound');
+    soundButton.title = 'Toggle fireplace sound';
   }
 
   function applyLoopCrossfade(samples, fadeSamples) {
@@ -115,34 +107,123 @@ export function createMusicController() {
     return buffer;
   }
 
-  function createLfo(ctx, freqHz, depth, targetParam) {
+  function createLfo(ctx, freqHz, depth, targetParam, startTime = ctx.currentTime) {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(freqHz, ctx.currentTime);
-    g.gain.setValueAtTime(depth, ctx.currentTime);
+    osc.frequency.setValueAtTime(freqHz, startTime);
+    g.gain.setValueAtTime(depth, startTime);
     osc.connect(g);
     g.connect(targetParam);
-    osc.start();
+    osc.start(startTime);
     return osc;
   }
 
+  function buildFireplaceNodes(ctx, pinkBuf, whiteBuf, startTime, initialFireMix) {
+    const outMaster = ctx.createGain();
+    outMaster.gain.setValueAtTime(0.0001, startTime);
+
+    // Peak-only soft limiter so quiet hearth bed stays uncompressed and overlapping pops never clip
+    const outLimiter = ctx.createDynamicsCompressor();
+    outLimiter.threshold.setValueAtTime(-3.5, startTime);
+    outLimiter.knee.setValueAtTime(6, startTime);
+    outLimiter.ratio.setValueAtTime(4, startTime);
+    outLimiter.attack.setValueAtTime(0.003, startTime);
+    outLimiter.release.setValueAtTime(0.06, startTime);
+
+    outMaster.connect(outLimiter);
+    outLimiter.connect(ctx.destination);
+
+    const mixGain = ctx.createGain();
+    mixGain.gain.setValueAtTime(cfg.baseFireWeight * initialFireMix, startTime);
+    mixGain.connect(outMaster);
+
+    // Warm low hearth bed (highpass 90 Hz cuts muddy sub rumble, lowpass 185 Hz keeps warmth)
+    const fireLowSrc = ctx.createBufferSource();
+    fireLowSrc.buffer = pinkBuf;
+    fireLowSrc.loop = true;
+
+    const fireHighpass = ctx.createBiquadFilter();
+    fireHighpass.type = 'highpass';
+    fireHighpass.frequency.setValueAtTime(90, startTime);
+    fireHighpass.Q.setValueAtTime(0.7, startTime);
+
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.setValueAtTime(BASE_FIRE_LPF_HZ * (0.90 + 0.10 * initialFireMix), startTime);
+    lowpass.Q.setValueAtTime(0.8, startTime);
+
+    const fireLowGain = ctx.createGain();
+    fireLowGain.gain.setValueAtTime(0.22, startTime);
+
+    fireLowSrc.connect(fireHighpass);
+    fireHighpass.connect(lowpass);
+    lowpass.connect(fireLowGain);
+    fireLowGain.connect(mixGain);
+    fireLowSrc.start(startTime, 0);
+
+    // Soft mid flame body (offset 1.1s for decorrelation)
+    const fireMidSrc = ctx.createBufferSource();
+    fireMidSrc.buffer = pinkBuf;
+    fireMidSrc.loop = true;
+
+    const fireMidBand = ctx.createBiquadFilter();
+    fireMidBand.type = 'bandpass';
+    fireMidBand.frequency.setValueAtTime(390, startTime);
+    fireMidBand.Q.setValueAtTime(1.45, startTime);
+
+    const fireMidGain = ctx.createGain();
+    fireMidGain.gain.setValueAtTime(0.075, startTime);
+
+    fireMidSrc.connect(fireMidBand);
+    fireMidBand.connect(fireMidGain);
+    fireMidGain.connect(mixGain);
+    fireMidSrc.start(startTime, 1.1);
+
+    // Irregular flame flutter LFOs (no slow ocean-wave swell)
+    createLfo(ctx, 0.67, 26, lowpass.frequency, startTime);
+    createLfo(ctx, 1.43, 0.035, fireLowGain.gain, startTime);
+    createLfo(ctx, 1.92, 52, fireMidBand.frequency, startTime);
+    createLfo(ctx, 1.17, 0.018, fireMidGain.gain, startTime);
+
+    // Delicate dry ember sizzle (minimal high sheen)
+    const fireSizzleSrc = ctx.createBufferSource();
+    fireSizzleSrc.buffer = whiteBuf;
+    fireSizzleSrc.loop = true;
+
+    const fireSizzleFilter = ctx.createBiquadFilter();
+    fireSizzleFilter.type = 'highpass';
+    fireSizzleFilter.frequency.setValueAtTime(3600, startTime);
+    fireSizzleFilter.Q.setValueAtTime(0.7, startTime);
+
+    const fireSizzleGain = ctx.createGain();
+    fireSizzleGain.gain.setValueAtTime(0.008, startTime);
+
+    fireSizzleSrc.connect(fireSizzleFilter);
+    fireSizzleFilter.connect(fireSizzleGain);
+    fireSizzleGain.connect(mixGain);
+    fireSizzleSrc.start(startTime, 0.3);
+
+    // Dedicated bus for 3-voice wood crackle & pop transients
+    const cBus = ctx.createGain();
+    cBus.gain.setValueAtTime(1.0, startTime);
+    cBus.connect(mixGain);
+
+    return {
+      masterGain: outMaster,
+      limiter: outLimiter,
+      fireMixGain: mixGain,
+      fireLowpass: lowpass,
+      crackleBusGain: cBus
+    };
+  }
+
   function applySpatialTargets(now, timeConstant = 0.3) {
-    if (!audioCtx || !fireMixGain || !windMixGain) return;
-    const fireGain = cfg.baseFireWeight * currentFireMix;
-    const windGain = cfg.baseWindWeight * currentWindMix;
-    fireMixGain.gain.setTargetAtTime(fireGain, now, timeConstant);
-    windMixGain.gain.setTargetAtTime(windGain, now, timeConstant);
+    if (!audioCtx || !fireMixGain) return;
+    fireMixGain.gain.setTargetAtTime(cfg.baseFireWeight * currentFireMix, now, timeConstant);
     if (fireLowpass) {
       fireLowpass.frequency.setTargetAtTime(
         BASE_FIRE_LPF_HZ * (0.90 + 0.10 * currentFireMix),
-        now,
-        timeConstant
-      );
-    }
-    if (windBedFilter) {
-      windBedFilter.frequency.setTargetAtTime(
-        BASE_WIND_BPF_HZ * (0.94 + 0.06 * currentWindMix),
         now,
         timeConstant
       );
@@ -163,142 +244,91 @@ export function createMusicController() {
     }
 
     audioCtx = new AudioContextClass();
-    const now = audioCtx.currentTime;
-
-    // 2 shared seamless buffers created lazily on first user gesture
     pinkNoiseBuffer = createPinkNoiseBuffer(audioCtx, 5.5);
     whiteNoiseBuffer = createWhiteNoiseBuffer(audioCtx, 2.5);
 
-    // Master chain with generous headroom so quiet hearth bed never compresses crackle pops
-    masterGain = audioCtx.createGain();
-    masterGain.gain.setValueAtTime(0.0001, now);
-
-    compressor = audioCtx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-8, now);
-    compressor.knee.setValueAtTime(12, now);
-    compressor.ratio.setValueAtTime(2.5, now);
-    compressor.attack.setValueAtTime(0.003, now);
-    compressor.release.setValueAtTime(0.16, now);
-
-    masterGain.connect(compressor);
-    compressor.connect(audioCtx.destination);
-
-    // --- Layer 1: Cozy Fireplace Hearth Bed (~86% base weight) ---
-    fireMixGain = audioCtx.createGain();
-    fireMixGain.gain.setValueAtTime(cfg.baseFireWeight * currentFireMix, now);
-    fireMixGain.connect(masterGain);
-
-    // Warm hearth bed (highpass 90 Hz cuts muddy sub rumble, lowpass 185 Hz keeps warmth)
-    const fireLowSrc = audioCtx.createBufferSource();
-    fireLowSrc.buffer = pinkNoiseBuffer;
-    fireLowSrc.loop = true;
-
-    const fireHighpass = audioCtx.createBiquadFilter();
-    fireHighpass.type = 'highpass';
-    fireHighpass.frequency.setValueAtTime(90, now);
-    fireHighpass.Q.setValueAtTime(0.7, now);
-
-    fireLowpass = audioCtx.createBiquadFilter();
-    fireLowpass.type = 'lowpass';
-    fireLowpass.frequency.setValueAtTime(BASE_FIRE_LPF_HZ, now);
-    fireLowpass.Q.setValueAtTime(0.8, now);
-
-    const fireLowGain = audioCtx.createGain();
-    fireLowGain.gain.setValueAtTime(0.22, now);
-
-    fireLowSrc.connect(fireHighpass);
-    fireHighpass.connect(fireLowpass);
-    fireLowpass.connect(fireLowGain);
-    fireLowGain.connect(fireMixGain);
-    fireLowSrc.start(now, 0);
-
-    // Soft mid flame body (offset 1.1s for decorrelation)
-    const fireMidSrc = audioCtx.createBufferSource();
-    fireMidSrc.buffer = pinkNoiseBuffer;
-    fireMidSrc.loop = true;
-
-    const fireMidBand = audioCtx.createBiquadFilter();
-    fireMidBand.type = 'bandpass';
-    fireMidBand.frequency.setValueAtTime(390, now);
-    fireMidBand.Q.setValueAtTime(1.45, now);
-
-    const fireMidGain = audioCtx.createGain();
-    fireMidGain.gain.setValueAtTime(0.075, now);
-
-    fireMidSrc.connect(fireMidBand);
-    fireMidBand.connect(fireMidGain);
-    fireMidGain.connect(fireMixGain);
-    fireMidSrc.start(now, 1.1);
-
-    // Irregular flame flutter LFOs (quick organic flicker, no slow ocean-wave swell)
-    createLfo(audioCtx, 0.67, 26, fireLowpass.frequency);
-    createLfo(audioCtx, 1.43, 0.035, fireLowGain.gain);
-    createLfo(audioCtx, 1.92, 52, fireMidBand.frequency);
-    createLfo(audioCtx, 1.17, 0.018, fireMidGain.gain);
-
-    // Delicate dry ember wood sizzle (very subtle warmth, zero hiss)
-    const fireSizzleSrc = audioCtx.createBufferSource();
-    fireSizzleSrc.buffer = whiteNoiseBuffer;
-    fireSizzleSrc.loop = true;
-
-    const fireSizzleFilter = audioCtx.createBiquadFilter();
-    fireSizzleFilter.type = 'highpass';
-    fireSizzleFilter.frequency.setValueAtTime(3600, now);
-    fireSizzleFilter.Q.setValueAtTime(0.7, now);
-
-    const fireSizzleGain = audioCtx.createGain();
-    fireSizzleGain.gain.setValueAtTime(0.008, now);
-
-    fireSizzleSrc.connect(fireSizzleFilter);
-    fireSizzleFilter.connect(fireSizzleGain);
-    fireSizzleGain.connect(fireMixGain);
-    fireSizzleSrc.start(now, 0.3);
-
-    // Dedicated bus for 3-voice wood crackle & pop transients
-    crackleBusGain = audioCtx.createGain();
-    crackleBusGain.gain.setValueAtTime(1.0, now);
-    crackleBusGain.connect(fireMixGain);
-
-    // --- Layer 3: Subtle Winter Breeze Behind Closed Glass (~14% base weight) ---
-    windMixGain = audioCtx.createGain();
-    windMixGain.gain.setValueAtTime(cfg.baseWindWeight * currentWindMix, now);
-    windMixGain.connect(masterGain);
-
-    const windSrc = audioCtx.createBufferSource();
-    windSrc.buffer = pinkNoiseBuffer;
-    windSrc.loop = true;
-
-    const windHighpass = audioCtx.createBiquadFilter();
-    windHighpass.type = 'highpass';
-    windHighpass.frequency.setValueAtTime(200, now);
-    windHighpass.Q.setValueAtTime(0.7, now);
-
-    windBedFilter = audioCtx.createBiquadFilter();
-    windBedFilter.type = 'bandpass';
-    windBedFilter.frequency.setValueAtTime(BASE_WIND_BPF_HZ, now);
-    windBedFilter.Q.setValueAtTime(2.7, now);
-
-    const windLowpass = audioCtx.createBiquadFilter();
-    windLowpass.type = 'lowpass';
-    windLowpass.frequency.setValueAtTime(820, now);
-    windLowpass.Q.setValueAtTime(0.7, now);
-
-    const windBedGain = audioCtx.createGain();
-    windBedGain.gain.setValueAtTime(0.16, now);
-
-    windSrc.connect(windHighpass);
-    windHighpass.connect(windBedFilter);
-    windBedFilter.connect(windLowpass);
-    windLowpass.connect(windBedGain);
-    windBedGain.connect(windMixGain);
-    windSrc.start(now, 2.3);
-
-    // Ultra-slow, narrow breeze LFOs (~18s and ~21s — no ocean-wave swell)
-    createLfo(audioCtx, 0.055, 48, windBedFilter.frequency);
-    createLfo(audioCtx, 0.047, 0.035, windBedGain.gain);
-
-    applySpatialTargets(now, 0.05);
+    const nodes = buildFireplaceNodes(
+      audioCtx,
+      pinkNoiseBuffer,
+      whiteNoiseBuffer,
+      audioCtx.currentTime,
+      currentFireMix
+    );
+    masterGain = nodes.masterGain;
+    limiter = nodes.limiter;
+    fireMixGain = nodes.fireMixGain;
+    fireLowpass = nodes.fireLowpass;
+    crackleBusGain = nodes.crackleBusGain;
     return true;
+  }
+
+  function triggerCrackleVoice(ctx, buf, bus, startTime, voiceSpec, factor, rng = Math.random) {
+    const durationSec = voiceSpec.durationSec;
+    const maxOffset = Math.max(0.05, buf.duration - durationSec - 0.02);
+    const offset = rng() * maxOffset;
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(voiceSpec.freqHz, startTime);
+    filter.Q.setValueAtTime(voiceSpec.qVal, startTime);
+
+    const peakGain = voiceSpec.peakBase * factor;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(peakGain, startTime + voiceSpec.attackSec);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(bus);
+
+    src.onended = () => {
+      src.disconnect();
+      filter.disconnect();
+      env.disconnect();
+    };
+
+    src.start(startTime, offset, durationSec + 0.006);
+    src.stop(startTime + durationSec + 0.006);
+  }
+
+  function pickCrackleSpec(rng = Math.random) {
+    const roll = rng();
+    if (roll < 0.56) {
+      // Voice 1: crispy spark (2-6 ms, 2.6-6.2 kHz)
+      return {
+        voice: 'spark',
+        durationSec: 0.002 + rng() * 0.004,
+        attackSec: 0.0004,
+        freqHz: 2600 + rng() * 3600,
+        qVal: 1.4 + rng() * 0.8,
+        peakBase: 0.52 + rng() * 0.36
+      };
+    }
+    if (roll < 0.86) {
+      // Voice 2: dry wood snap (6-18 ms, 1.0-2.6 kHz)
+      return {
+        voice: 'snap',
+        durationSec: 0.006 + rng() * 0.012,
+        attackSec: 0.0007,
+        freqHz: 1000 + rng() * 1600,
+        qVal: 1.6 + rng() * 1.2,
+        peakBase: 0.46 + rng() * 0.34,
+        doublePop: rng() < 0.30
+      };
+    }
+    // Voice 3: warm low log pop (15-35 ms, 180-360 Hz)
+    return {
+      voice: 'pop',
+      durationSec: 0.015 + rng() * 0.020,
+      attackSec: 0.0015,
+      freqHz: 180 + rng() * 180,
+      qVal: 2.0 + rng() * 1.2,
+      peakBase: 0.40 + rng() * 0.25
+    };
   }
 
   function clearCrackleTimer() {
@@ -312,74 +342,33 @@ export function createMusicController() {
     if (!audioCtx || !whiteNoiseBuffer || !crackleBusGain || audioCtx.state !== 'running') {
       return;
     }
-
     const now = audioCtx.currentTime;
-    const roll = Math.random();
-    const factor = clampVal(currentCrackleFactor, 0.75, 1.45);
-
-    let voice;
-    let durationSec;
-    let attackSec;
-    let freqHz;
-    let qVal;
-    let peakGain;
-
-    if (roll < 0.58) {
-      // Voice 1: crispy spark (frequent, bright crisp snap)
-      voice = 'spark';
-      durationSec = 0.0025 + Math.random() * 0.0035;
-      attackSec = 0.0004;
-      freqHz = 2800 + Math.random() * 3200;
-      qVal = 1.4 + Math.random() * 0.8;
-      peakGain = (0.55 + Math.random() * 0.40) * factor;
-    } else if (roll < 0.86) {
-      // Voice 2: wood snap (mid crisp crack)
-      voice = 'snap';
-      durationSec = 0.006 + Math.random() * 0.009;
-      attackSec = 0.0007;
-      freqHz = 1200 + Math.random() * 1600;
-      qVal = 1.6 + Math.random() * 1.2;
-      peakGain = (0.48 + Math.random() * 0.37) * factor;
-    } else {
-      // Voice 3: warm log pop (low hollow thump)
-      voice = 'pop';
-      durationSec = 0.016 + Math.random() * 0.020;
-      attackSec = 0.0015;
-      freqHz = 240 + Math.random() * 340;
-      qVal = 2.0 + Math.random() * 1.2;
-      peakGain = (0.42 + Math.random() * 0.28) * factor;
-    }
-
-    const maxOffset = Math.max(0.05, whiteNoiseBuffer.duration - durationSec - 0.02);
-    const offset = Math.random() * maxOffset;
-
-    const src = audioCtx.createBufferSource();
-    src.buffer = whiteNoiseBuffer;
-
-    const filter = audioCtx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(freqHz, now);
-    filter.Q.setValueAtTime(qVal, now);
-
-    const env = audioCtx.createGain();
-    env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(peakGain, now + attackSec);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
-
-    src.connect(filter);
-    filter.connect(env);
-    env.connect(crackleBusGain);
-
-    src.onended = () => {
-      src.disconnect();
-      filter.disconnect();
-      env.disconnect();
-    };
-
+    const factor = clampVal(currentCrackleFactor, 0.72, 1.38);
+    const spec = pickCrackleSpec(Math.random);
+    triggerCrackleVoice(audioCtx, whiteNoiseBuffer, crackleBusGain, now, spec, factor, Math.random);
     crackleSpawnCount += 1;
-    crackleCounts[voice] += 1;
-    src.start(now, offset, durationSec + 0.006);
-    src.stop(now + durationSec + 0.006);
+    crackleCounts[spec.voice] += 1;
+
+    if (spec.doublePop) {
+      const echoOffset = 0.035 + Math.random() * 0.030;
+      const echoSpec = {
+        ...spec,
+        durationSec: Math.max(0.004, spec.durationSec * 0.75),
+        peakBase: spec.peakBase * 0.62,
+        doublePop: false
+      };
+      triggerCrackleVoice(
+        audioCtx,
+        whiteNoiseBuffer,
+        crackleBusGain,
+        now + echoOffset,
+        echoSpec,
+        factor,
+        Math.random
+      );
+      crackleSpawnCount += 1;
+      crackleCounts.snap += 1;
+    }
   }
 
   function scheduleNextCrackle() {
@@ -391,14 +380,14 @@ export function createMusicController() {
     let delayMs;
     if (clusterRemaining > 0) {
       clusterRemaining -= 1;
-      delayMs = 28 + Math.random() * 87;
+      delayMs = 28 + Math.random() * 67;
     } else {
-      const slowWave = 0.5 + 0.5 * Math.sin(performance.now() * 0.00105); // ~6.0s flare/lull
-      const density = clampVal(currentCrackleFactor * (0.78 + slowWave * 0.50), 0.65, 1.85);
-      if (Math.random() < 0.56) {
-        clusterRemaining = 1 + Math.floor(Math.random() * 4); // 2-5 snaps per lively burst
+      const slowWave = 0.5 + 0.5 * Math.sin(performance.now() * 0.00114); // ~5.5s flare/lull
+      const density = clampVal(currentCrackleFactor * (0.85 + slowWave * 0.45), 0.72, 1.80);
+      if (Math.random() < 0.62) {
+        clusterRemaining = 1 + Math.floor(Math.random() * 4); // 2-5 snaps per burst
       }
-      delayMs = (180 + Math.random() * 770) / density;
+      delayMs = (140 + Math.random() * 380) / density;
     }
 
     crackleTimer = window.setTimeout(() => {
@@ -516,10 +505,9 @@ export function createMusicController() {
     }
   }
 
-  function updateSpatialMix({ fireMix = 1.0, windMix = 1.0 } = {}) {
-    currentFireMix = clampVal(fireMix, 0.75, 1.45);
-    currentWindMix = clampVal(windMix, 0.80, 2.15);
-    currentCrackleFactor = clampVal(currentFireMix, 0.75, 1.45);
+  function updateSpatialMix({ fireMix = 1.0 } = {}) {
+    currentFireMix = clampVal(fireMix, 0.72, 1.38);
+    currentCrackleFactor = clampVal(currentFireMix, 0.72, 1.38);
     if (audioCtx && audioCtx.state === 'running') {
       applySpatialTargets(audioCtx.currentTime, 0.3);
     }
@@ -532,13 +520,104 @@ export function createMusicController() {
       userPaused,
       state: audioCtx ? audioCtx.state : 'uninitialized',
       fireMix: Number(currentFireMix.toFixed(3)),
-      windMix: Number(currentWindMix.toFixed(3)),
       fireGain: Number((cfg.baseFireWeight * currentFireMix).toFixed(3)),
-      windGain: Number((cfg.baseWindWeight * currentWindMix).toFixed(3)),
       crackleFactor: Number(currentCrackleFactor.toFixed(3)),
       crackleTimerActive: crackleTimer !== null,
       crackleSpawnCount,
       crackleCounts: { ...crackleCounts }
+    };
+  }
+
+  // Deterministic OfflineAudioContext measurement helper (zero cost unless explicitly called)
+  async function measureOffline(fireMix = 1.0, durationSec = 4.0) {
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OfflineCtx) return null;
+    const sr = 44100;
+    const length = Math.floor(sr * durationSec);
+    const mix = clampVal(fireMix, 0.72, 1.38);
+
+    const makeSeeded = (seed) => {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    };
+    const toDb = (val) => (val > 1e-9 ? Number((20 * Math.log10(val)).toFixed(2)) : -120);
+
+    // Render bed-only pass to measure true fireBedRmsDb
+    const bedCtx = new OfflineCtx(1, length, sr);
+    const pBuf = createPinkNoiseBuffer(bedCtx, 5.5);
+    const wBuf = createWhiteNoiseBuffer(bedCtx, 2.5);
+    const bedNodes = buildFireplaceNodes(bedCtx, pBuf, wBuf, 0, mix);
+    bedNodes.masterGain.gain.setValueAtTime(cfg.masterVolume, 0);
+    const bedRendered = await bedCtx.startRendering();
+    const bedData = bedRendered.getChannelData(0);
+    let bedSumSq = 0;
+    for (let i = 0; i < bedData.length; i++) bedSumSq += bedData[i] * bedData[i];
+    const fireBedRms = Math.sqrt(bedSumSq / Math.max(1, bedData.length));
+
+    // Render full pass (bed + deterministic 3-voice crackle schedule)
+    const fullCtx = new OfflineCtx(1, length, sr);
+    const pBuf2 = createPinkNoiseBuffer(fullCtx, 5.5);
+    const wBuf2 = createWhiteNoiseBuffer(fullCtx, 2.5);
+    const fullNodes = buildFireplaceNodes(fullCtx, pBuf2, wBuf2, 0, mix);
+    fullNodes.masterGain.gain.setValueAtTime(cfg.masterVolume, 0);
+
+    const rng = makeSeeded(20261224);
+    let t = 0.08;
+    let burst = 0;
+    let crackleCount = 0;
+    const counts = { spark: 0, snap: 0, pop: 0 };
+    while (t < durationSec - 0.08) {
+      const spec = pickCrackleSpec(rng);
+      triggerCrackleVoice(fullCtx, wBuf2, fullNodes.crackleBusGain, t, spec, mix, rng);
+      crackleCount += 1;
+      counts[spec.voice] += 1;
+      if (spec.doublePop && t + 0.06 < durationSec - 0.05) {
+        const echoOffset = 0.035 + rng() * 0.030;
+        triggerCrackleVoice(
+          fullCtx,
+          wBuf2,
+          fullNodes.crackleBusGain,
+          t + echoOffset,
+          { ...spec, durationSec: Math.max(0.004, spec.durationSec * 0.75), peakBase: spec.peakBase * 0.62, doublePop: false },
+          mix,
+          rng
+        );
+        crackleCount += 1;
+        counts.snap += 1;
+      }
+      if (burst > 0) {
+        burst -= 1;
+        t += 0.028 + rng() * 0.067;
+      } else {
+        const slowWave = 0.5 + 0.5 * Math.sin(t * 1.14);
+        const density = clampVal(mix * (0.85 + slowWave * 0.45), 0.72, 1.80);
+        if (rng() < 0.62) burst = 1 + Math.floor(rng() * 4);
+        t += (0.14 + rng() * 0.38) / density;
+      }
+    }
+
+    const fullRendered = await fullCtx.startRendering();
+    const fullData = fullRendered.getChannelData(0);
+    let maxPeak = 0;
+    let cracklePeak = 0;
+    for (let i = 0; i < fullData.length; i++) {
+      const absFull = Math.abs(fullData[i]);
+      if (absFull > maxPeak) maxPeak = absFull;
+      const absDiff = Math.abs(fullData[i] - bedData[i]);
+      if (absDiff > cracklePeak) cracklePeak = absDiff;
+    }
+
+    return {
+      fireMix: Number(mix.toFixed(3)),
+      durationSec,
+      fireBedRmsDb: toDb(fireBedRms),
+      cracklePeakDb: toDb(cracklePeak),
+      maxPeakDb: toDb(maxPeak),
+      crackleCount,
+      counts
     };
   }
 
@@ -565,6 +644,7 @@ export function createMusicController() {
     stopMusic,
     getAudioContext: () => audioCtx,
     updateSpatialMix,
-    getDebugState
+    getDebugState,
+    measureOffline
   };
 }

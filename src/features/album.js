@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from '../config.js?v=ambience-2';
+import { CONFIG } from '../config.js?v=fire-only-1';
 import { clamp, createSeededRandom, easeOutCubic, easeInOutCubic } from '../utils/math.js';
 
 export function createAlbumFeature(ctx) {

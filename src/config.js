@@ -33,11 +33,10 @@ export const CONFIG = {
   },
 
   ambience: {
-    masterVolume: 0.55,
+    masterVolume: 0.58,
     fadeInSeconds: 1.4,
     fadeOutSeconds: 0.30,
-    baseFireWeight: 0.86,
-    baseWindWeight: 0.14
+    baseFireWeight: 1.0
   },
   floorEdgeBrightness: 0.29,
   floorVignetteStart: 5.0,

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CONFIG, TWO_PI } from '../config.js?v=ambience-2';
+import { CONFIG, TWO_PI } from '../config.js?v=fire-only-1';
 import { clamp, createSeededRandom } from '../utils/math.js';
 
 export function buildRoomAndDecor(ctx) {

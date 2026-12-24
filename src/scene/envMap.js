@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TWO_PI } from '../config.js?v=ambience-2';
+import { TWO_PI } from '../config.js?v=fire-only-1';
 import { createSeededRandom } from '../utils/math.js';
 
 // =========================================================================
